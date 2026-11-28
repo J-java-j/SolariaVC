@@ -26,13 +26,14 @@ async function serve(t, auth) {
 test('a backend failure on the hosted service is not described as a local service', async t => {
   const { call, errors } = await serve(t, {
     verifyIdToken: async () => ({ uid: 'fictional-uid', auth_time: Math.floor(Date.now() / 1000) }),
-    getUser: async () => { throw new Error('backend unavailable'); },
+    getUser: async () => { throw Object.assign(new Error('backend unavailable for fictional-uid'), { code: 'app/network-error' }); },
   });
   const { status, body } = await call('GET', '/me');
   assert.equal(status, 503);
   assert.doesNotMatch(body.error, /local/i);
   assert.match(body.error, /Team Login is unavailable/);
-  assert.ok(errors.some(line => line.includes('Staff provider request failed')), 'the dependency failure is logged');
+  assert.ok(errors.includes('Staff provider request failed: app/network-error'), 'the dependency failure is logged with its code');
+  assert.ok(!errors.some(line => line.includes('fictional-uid')), 'but not with its message');
 });
 
 test('a sign-in token from another tenant is reported as a configuration problem', async t => {

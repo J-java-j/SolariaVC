@@ -268,7 +268,8 @@ export function staffServer(provider) {
       }
       const known = error instanceof HttpError;
       status = known ? error.status : 503;
-      if (!known) console.error('Staff provider request failed');
+      // The error's code or class says which dependency failed. Its message can describe the request, so it stays out.
+      if (!known) console.error('Staff provider request failed: ' + (/^[\w./-]{1,64}$/.test(String(err?.code ?? '')) ? err.code : String(err?.name).slice(0, 80)));
       const message = known ? error.message
         : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.';
       if ((launch || inbox) && status === 401) {
