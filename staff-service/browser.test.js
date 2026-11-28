@@ -53,6 +53,19 @@ async function signOut(page) {
   await button(page, 'Sign in').waitFor();
 }
 
+test('password recovery reaches the local API through the development server', async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto('http://127.0.0.1:5173/staff');
+  await page.getByRole('link', { name: 'Request password recovery' }).click();
+  // An address with no account: the API answers 202 without sending anything or saying whether it exists.
+  await page.getByLabel('Email', { exact: true }).fill('nobody-' + randomUUID() + '@example.test');
+  await button(page, 'Email me a password link').click();
+  await page.getByRole('status').filter({ hasText: 'If your account is eligible, check your inbox' }).waitFor({ timeout: 10000 });
+  assert.equal(await page.getByText('Could not send the request.').count(), 0);
+});
+
 test('connected portal in Chrome, including cross-session access changes', { timeout: 120000 }, async t => {
   const provider = connectEmulator();
   const visit = randomUUID().slice(0, 8);
