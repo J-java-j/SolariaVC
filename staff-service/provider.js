@@ -99,7 +99,7 @@ export async function provision(provider, fields, role, sendInvite = false) {
   // Keep the account on delivery failure. A manager can retry the invitation.
   if (sendInvite) {
     try { await invite(provider, user.email); }
-    catch { throw Object.assign(new Error('Account created. Use Resend invitation to retry delivery.'), { status: 502 }); }
+    catch { throw Object.assign(new Error('Account created. Use Resend invitation to retry delivery.'), { status: 502, account: { ...profile(user), role } }); }
   }
   return { ...profile(user), role };
 }

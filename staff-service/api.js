@@ -16,6 +16,21 @@ const forbidden = () => new HttpError(403, 'Access denied.');
 const unauthorized = () => new HttpError(401, 'A valid Firebase ID token is required.');
 const badInput = (message) => new HttpError(400, message);
 
+const pick = (account, keys) => Object.fromEntries(keys.map(key => [key, account[key]]));
+
+// One structured line per account change: Cloud Logging keeps these as searchable fields, so who changed
+// whose role or status, and when, can be read back. Role changes made outside the portal (Identity
+// Platform admin calls) do not pass through here; those need Cloud Audit Logs.
+function audit(action, actor, target, before = null, after = null, note) {
+  console.log(JSON.stringify({
+    severity: 'NOTICE', message: 'Team account ' + action + ': ' + target.email + ' by ' + actor.email,
+    event: 'team-account-change', action,
+    actor: { uid: actor.uid, email: actor.email, role: actor.role },
+    target: { uid: target.uid, email: target.email },
+    ...(before ? { before } : {}), ...(after ? { after } : {}), ...(note ? { note } : {}),
+  }));
+}
+
 function canManage(actor, role) {
   return (role === 'staff' && ['board-admin', 'owner'].includes(actor)) ||
     (role === 'board-admin' && actor === 'owner');
@@ -122,7 +137,15 @@ export function staffServer(provider) {
       if ('role' in fields && !canManage(actor.role, fields.role)) throw forbidden();
       if (create) {
         const { email, displayName, role } = fields;
-        return [201, await provision(provider, { email, displayName }, role, true)];
+        try {
+          const account = await provision(provider, { email, displayName }, role, true);
+          audit('created', actor, account, null, { displayName, role, active: true });
+          return [201, account];
+        } catch (error) {
+          // The account exists even when its invitation could not be delivered.
+          if (error.account) audit('created', actor, error.account, null, { displayName, role, active: true }, 'invitation not delivered');
+          throw error;
+        }
       }
       const user = await auth.getUser((resend || target)[1]);
       if (!canManage(actor.role, user.customClaims?.role)) throw forbidden();
@@ -131,9 +154,13 @@ export function staffServer(provider) {
           throw badInput('Invitations are for active accounts awaiting password setup.');
         }
         await invite(provider, user.email);
+        audit('invitation resent', actor, profile(user));
         return [200, { sent: true }];
       }
-      return [200, profile(await provider.updateAccount(user, fields))];
+      const previous = profile(user), updated = profile(await provider.updateAccount(user, fields));
+      const changed = Object.keys(fields);
+      audit('updated', actor, updated, pick(previous, changed), pick(updated, changed));
+      return [200, updated];
     });
   }
 

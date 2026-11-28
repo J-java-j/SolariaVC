@@ -178,6 +178,33 @@ test('Owner demotion and deactivation take effect on the next request with the s
   assert.equal((await api('GET', '/accounts', restored)).status, 200);
 });
 
+test('each account change is logged with who made it and what changed', async t => {
+  const lines = [];
+  const original = console.log;
+  console.log = (...args) => { lines.push(args.join(' ')); };
+  t.after(() => { console.log = original; });
+  const created = await api('POST', '/accounts', sessions.owner, { email: 'audit-' + Date.now() + '@example.test', displayName: 'Audit Person', role: 'staff' });
+  assert.equal(created.status, 201);
+  t.after(() => provider.auth.deleteUser(created.data.uid));
+  const path = '/accounts/' + created.data.uid;
+  assert.equal((await api('PATCH', path, sessions.owner, { role: 'board-admin' })).status, 200);
+  assert.equal((await api('POST', path + '/invite', sessions.owner)).status, 200);
+  assert.equal((await api('PATCH', path, sessions.owner, { active: false })).status, 200);
+  const boardAdmin = await signIn('board-admin@example.test', fixturePassword);
+  assert.equal((await api('PATCH', path, boardAdmin, { active: true })).status, 403);
+  const changes = lines.map(line => { try { return JSON.parse(line); } catch { return null; } })
+    .filter(entry => entry?.event === 'team-account-change');
+  assert.deepEqual(changes.map(entry => entry.action), ['created', 'updated', 'invitation resent', 'updated'], 'a refused change is not logged');
+  const [made, promoted, resent, deactivated] = changes;
+  assert.equal(made.severity, 'NOTICE');
+  assert.deepEqual(made.actor, { uid: 'seed-owner', email: 'owner@example.test', role: 'owner' });
+  assert.deepEqual(made.target, { uid: created.data.uid, email: created.data.email });
+  assert.deepEqual(made.after, { displayName: 'Audit Person', role: 'staff', active: true });
+  assert.deepEqual([promoted.before, promoted.after], [{ role: 'staff' }, { role: 'board-admin' }]);
+  assert.equal(resent.target.uid, created.data.uid);
+  assert.deepEqual([deactivated.before, deactivated.after], [{ active: true }, { active: false }]);
+});
+
 test('invalid edits cannot change identity or partially update the account', async () => {
   for (const fields of [{ active: 'false' }, { uid: 'replaced' }, { displayName: ' ', active: false }, { role: 'owner' }]) {
     assert.ok((await api('PATCH', '/accounts/seed-staff', sessions.owner, fields)).status >= 400);

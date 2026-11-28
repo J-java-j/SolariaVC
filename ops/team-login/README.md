@@ -42,6 +42,10 @@ node scripts/check-production-recovery.cjs https://solariavc.com
 
 Verify authenticated roles separately in staging. A signed-out redirect alone cannot confirm that an Owner reaches the existing admin password prompt or that a demoted account loses access.
 
+## Account change log
+
+Each account the portal creates, edits or re-invites writes one structured line to the website's log. In Logs Explorer, filter on `jsonPayload.event="team-account-change"`. Each line names the action, the actor (UID, email, role), the target (UID, email), and for edits the changed fields before and after. Changes made outside the portal, such as setting a `role` claim with the Admin SDK or in the console, never pass through the website. To see those, enable Data Access audit logs for Identity Toolkit (`identitytoolkit.googleapis.com`) in the project's IAM audit configuration.
+
 ## Production operator utilities
 
 Use the [production configuration template](../../staff-service/production.env.example) as a field reference. Build arguments, runtime settings and operator inputs belong in their indicated environments. Obtain image digests and revision names from the approved release record. Keep the configured mail sender, secret bindings and existing tenant in place.
