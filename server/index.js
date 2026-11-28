@@ -436,10 +436,12 @@ function jsonRes(res, status, body) {
 }
 
 async function handleContact(req, res) {
-  const ip =
-    (req.headers['x-forwarded-for'] || '').toString().split(',')[0].trim() ||
-    req.socket.remoteAddress ||
-    'unknown';
+  // Cloud Run appends the address it received the request from, so only the last entry is
+  // trustworthy; the caller can put anything earlier in the list. Solaria Sign keys its limits
+  // the same way (server/sign/index.js). solariavc.com reaches Cloud Run through a domain mapping,
+  // so no load balancer adds a hop after it.
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const ip = forwarded.at(-1) || req.socket.remoteAddress || 'unknown';
 
   if (rateLimited(ip)) {
     return jsonRes(res, 429, { error: 'rate limited — try again shortly' });
