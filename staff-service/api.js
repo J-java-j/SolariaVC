@@ -18,10 +18,10 @@ const pick = (account, keys) => Object.fromEntries(keys.map(key => [key, account
 // Platform admin calls) do not pass through here; those need Cloud Audit Logs.
 function audit(action, actor, target, before = null, after = null, note) {
   console.log(JSON.stringify({
-    severity: 'NOTICE', message: 'Team account ' + action + ': ' + target.email + ' by ' + actor.email,
+    severity: 'NOTICE', message: 'Team account ' + action,
     event: 'team-account-change', action,
-    actor: { uid: actor.uid, email: actor.email, role: actor.role },
-    target: { uid: target.uid, email: target.email },
+    actor: { uid: actor.uid, role: actor.role },
+    target: { uid: target.uid },
     ...(before ? { before } : {}), ...(after ? { after } : {}), ...(note ? { note } : {}),
   }));
 }
@@ -137,11 +137,11 @@ export function staffServer(provider) {
         const { email, displayName, role } = fields;
         try {
           const account = await provision(provider, { email, displayName }, role, true);
-          audit('created', actor, account, null, { displayName, role, active: true });
+          audit('created', actor, account, null, { role, active: true });
           return [201, account];
         } catch (error) {
           // The account exists even when its invitation could not be delivered.
-          if (error.account) audit('created', actor, error.account, null, { displayName, role, active: true }, 'invitation not delivered');
+          if (error instanceof HttpError && error.account) audit('created', actor, error.account, null, { role, active: true }, 'invitation not delivered');
           throw error;
         }
       }
@@ -156,8 +156,8 @@ export function staffServer(provider) {
         return [200, { sent: true }];
       }
       const previous = profile(user), updated = profile(await provider.updateAccount(user, fields));
-      const changed = Object.keys(fields);
-      audit('updated', actor, updated, pick(previous, changed), pick(updated, changed));
+      const changed = Object.keys(fields).filter(key => key === 'role' || key === 'active');
+      audit('updated', actor, updated, pick(previous, changed), pick(updated, changed), 'displayName' in fields ? 'display name updated' : undefined);
       return [200, updated];
     });
   }

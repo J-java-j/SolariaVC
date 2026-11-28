@@ -44,7 +44,7 @@ Verify authenticated roles separately in staging. A signed-out redirect alone ca
 
 ## Account change log
 
-Each account the portal creates, edits or re-invites writes one structured line to the website's log. In Logs Explorer, filter on `jsonPayload.event="team-account-change"`. Each line names the action, the actor (UID, email, role), the target (UID, email), and for edits the changed fields before and after. Changes made outside the portal, such as setting a `role` claim with the Admin SDK or in the console, never pass through the website. To see those, enable Data Access audit logs for Identity Toolkit (`identitytoolkit.googleapis.com`) in the project's IAM audit configuration.
+Each account the portal creates, edits or re-invites writes one structured line to the website's log. In Logs Explorer, filter on `jsonPayload.event="team-account-change"`. Each line names the action, the actor (UID and role), the target (UID), and for edits the role or active state before and after. A display-name edit is noted without the name. Emails and names stay out of the log: to see whose a UID is, look it up under Authentication users in the Identity Platform tenant. Changes made outside the portal, such as setting a `role` claim with the Admin SDK or in the console, never pass through the website. To see those, enable Data Access audit logs for Identity Toolkit (`identitytoolkit.googleapis.com`) in the project's IAM audit configuration.
 
 ## Production operator utilities
 

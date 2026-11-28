@@ -178,6 +178,27 @@ test('Owner demotion and deactivation take effect on the next request with the s
   assert.equal((await api('GET', '/accounts', restored)).status, 200);
 });
 
+test('an invitation delivery failure preserves the pending account for a retry', async t => {
+  const email = 'pending-retry@example.test';
+  const failure = t.mock.method(provider.auth, 'generatePasswordResetLink', async () => {
+    throw new Error('fictional-private-mail-detail');
+  });
+  const logs = [];
+  t.mock.method(console, 'log', line => logs.push(line));
+  const result = await api('POST', '/accounts', sessions.owner, { email, displayName: 'Retry Person', role: 'staff' });
+  assert.equal(result.status, 502);
+  assert.deepEqual(result.data, { error: 'Account created. Use Resend invitation to retry delivery.' });
+  const account = await provider.auth.getUserByEmail(email);
+  t.after(() => provider.auth.deleteUser(account.uid));
+  const roster = await api('GET', '/accounts', sessions.owner);
+  assert.equal(roster.data.accounts.find(row => row.uid === account.uid).awaitingSetup, true);
+  failure.mock.restore();
+  assert.equal((await api('POST', '/accounts/' + account.uid + '/invite', sessions.owner)).status, 200);
+  assert.equal((await provider.auth.getUserByEmail(email)).uid, account.uid);
+  assert.doesNotMatch(logs.join(' '), /Retry Person|pending-retry@|fictional-private-mail-detail/);
+  assert.deepEqual(logs.map(line => JSON.parse(line).action), ['created', 'invitation resent']);
+});
+
 test('each account change is logged with who made it and what changed', async t => {
   const lines = [];
   const original = console.log;
@@ -197,9 +218,10 @@ test('each account change is logged with who made it and what changed', async t 
   assert.deepEqual(changes.map(entry => entry.action), ['created', 'updated', 'invitation resent', 'updated'], 'a refused change is not logged');
   const [made, promoted, resent, deactivated] = changes;
   assert.equal(made.severity, 'NOTICE');
-  assert.deepEqual(made.actor, { uid: 'seed-owner', email: 'owner@example.test', role: 'owner' });
-  assert.deepEqual(made.target, { uid: created.data.uid, email: created.data.email });
-  assert.deepEqual(made.after, { displayName: 'Audit Person', role: 'staff', active: true });
+  assert.deepEqual(made.actor, { uid: 'seed-owner', role: 'owner' });
+  assert.deepEqual(made.target, { uid: created.data.uid });
+  assert.deepEqual(made.after, { role: 'staff', active: true });
+  assert.doesNotMatch(JSON.stringify(changes), /@example\.test|Audit Person/);
   assert.deepEqual([promoted.before, promoted.after], [{ role: 'staff' }, { role: 'board-admin' }]);
   assert.equal(resent.target.uid, created.data.uid);
   assert.deepEqual([deactivated.before, deactivated.after], [{ active: true }, { active: false }]);
