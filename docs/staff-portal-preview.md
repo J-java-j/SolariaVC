@@ -2,7 +2,7 @@
 
 For the separate API-backed local mode, open [the connected portal](http://127.0.0.1:5173/staff). Its emulator setup, fictional logins and invitation walkthrough are in the [staff-service README](../staff-service/README.md). The instructions below describe the mock preview.
 
-The mock role switcher runs in local development. A default production build serves the original staff launcher. The enabled hosted build serves Team Login and ignores mock preview parameters. See the [Team Login release notes](../ops/team-login/README.md) for build settings.
+The mock role switcher runs in local development. A default `npm run build` serves the original staff launcher. The enabled hosted build serves Team Login and ignores mock preview parameters. The Docker image is always the enabled build, and refuses to build without its settings. See the [Team Login release notes](../ops/team-login/README.md) for build settings.
 
 Run `npm run server` (8080) and `npm run dev` (5173). No environment values or
 credentials are required for the preview. The homepage’s **Team login** opens the connected portal. Use an explicit mock URL below to switch roles without credentials.

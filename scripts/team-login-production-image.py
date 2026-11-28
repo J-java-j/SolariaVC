@@ -17,6 +17,7 @@ TENANT = "team-login-prod-drkt6"
 REGISTRY = "europe-west1-docker.pkg.dev"
 GCLOUD = shutil.which("gcloud") or "gcloud"
 DOCKER = shutil.which("docker") or "docker"
+NODE = shutil.which("node") or "node"
 
 
 def browser_key(token):
@@ -78,6 +79,8 @@ def main():
                         "test $(id -u) -ne 0 && test -r staff-service/owner-setup.js && "
                         "node --check staff-service/provider.js && node --check staff-service/api.js && "
                         "grep -ql team-login-prod-drkt6 dist/assets/*.js"], env=env, check=True)
+        # Serve the image offline: /staff must be Team Login and the signed-out staff API must answer 401.
+        subprocess.run([NODE, str(root / "scripts" / "check-team-login-image.mjs"), image], env=env, check=True)
         if options.push:
             subprocess.run([DOCKER, "push", image], env=env, check=True)
 

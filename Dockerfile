@@ -4,6 +4,19 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 
+# The site serves Team Login, and Terminal sends every signed-out visit to it. Without these
+# settings the image would serve the old staff launcher with the staff API switched off, which
+# locks everyone out of Terminal, so the build stops here instead. There is no default on purpose.
+ARG VITE_TEAM_PORTAL_ENABLED
+ARG VITE_TEAM_FIREBASE_API_KEY
+ARG VITE_TEAM_FIREBASE_TENANT
+RUN if [ "$VITE_TEAM_PORTAL_ENABLED" != true ] || [ -z "$VITE_TEAM_FIREBASE_API_KEY" ] || [ -z "$VITE_TEAM_FIREBASE_TENANT" ]; then \
+      echo 'Team Login build settings are missing. Pass --build-arg VITE_TEAM_PORTAL_ENABLED=true and the' \
+        'VITE_TEAM_FIREBASE_TENANT and VITE_TEAM_FIREBASE_API_KEY build arguments.' \
+        'scripts/team-login-production-image.py passes all three; see ops/team-login/README.md.' >&2; \
+      exit 1; \
+    fi
+
 COPY package*.json ./
 RUN npm ci
 
@@ -12,10 +25,6 @@ COPY src ./src
 COPY public ./public
 COPY server/team-access.* ./server/
 COPY staff-service/destinations.json ./staff-service/
-ARG VITE_TEAM_PORTAL_ENABLED=false
-ARG VITE_TEAM_FIREBASE_API_KEY
-ARG VITE_TEAM_FIREBASE_TENANT
-RUN test "$VITE_TEAM_PORTAL_ENABLED" = false || (test "$VITE_TEAM_PORTAL_ENABLED" = true && test -n "$VITE_TEAM_FIREBASE_API_KEY" && test -n "$VITE_TEAM_FIREBASE_TENANT")
 RUN npm run build
 
 # ---- Runtime stage: Node server ----
@@ -34,10 +43,13 @@ COPY server ./server
 COPY staff-service/package*.json ./staff-service/
 RUN npm ci --prefix staff-service --omit=dev && npm cache clean --force
 COPY staff-service/owner-setup.js staff-service/api.js staff-service/provider.js staff-service/invitations.js staff-service/session.js staff-service/terminal-handoff.js staff-service/hosted-terminal.js staff-service/verifier.js staff-service/destinations.json ./staff-service/
-ARG VITE_TEAM_PORTAL_ENABLED=false
 ARG VITE_TEAM_FIREBASE_API_KEY
+ARG VITE_TEAM_FIREBASE_TENANT
+# The build stage only finishes with the portal enabled. The server refuses to start if the
+# service's tenant differs from the one the sign-in page was built for (see server/index.js).
+ENV TEAM_PORTAL_ENABLED=true
 ENV TEAM_BROWSER_API_KEY=$VITE_TEAM_FIREBASE_API_KEY
-ENV TEAM_PORTAL_ENABLED=$VITE_TEAM_PORTAL_ENABLED
+ENV TEAM_BROWSER_TENANT=$VITE_TEAM_FIREBASE_TENANT
 
 # ZIP build contexts can supply owner-only modes. The server runs as node.
 RUN chmod a+r package*.json staff-service/*.json staff-service/*.js && chmod -R a+rX server dist

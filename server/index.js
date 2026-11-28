@@ -42,11 +42,24 @@ function loadDotEnv() {
 }
 loadDotEnv();
 
+// An image built with Team Login (the Dockerfile records its tenant in TEAM_BROWSER_TENANT) serves
+// the portal page, and Terminal sends every signed-out visit to it. Stop before listening if the
+// staff API behind that page would be off or would check a different tenant than the page signs
+// people in to: a revision that never starts never gets traffic, where a running one would lock
+// everyone out.
+const builtTenant = process.env.TEAM_BROWSER_TENANT;
+if (builtTenant && process.env.TEAM_PORTAL_ENABLED !== 'true') {
+  throw new Error('This image serves Team Login, so TEAM_PORTAL_ENABLED must stay true.');
+}
+
 // Bind internal guards only to loopback. Public traffic gets the explicitly
 // supported browser routes on the website origin, never the verifier surface.
 let staffApi, staffOrigin;
 if (process.env.TEAM_PORTAL_ENABLED === 'true') {
   if (!['staging', 'production'].includes(process.env.TEAM_AUTH_MODE)) throw new Error('Configure hosted Team Login.');
+  if (builtTenant && builtTenant !== process.env.TEAM_FIREBASE_TENANT) {
+    throw new Error(`The sign-in page was built for Team Login tenant ${builtTenant}, but TEAM_FIREBASE_TENANT is ${process.env.TEAM_FIREBASE_TENANT || 'unset'}.`);
+  }
   const { configuredProvider } = await import('../staff-service/provider.js');
   const { staffServer } = await import('../staff-service/api.js');
   staffApi = staffServer(configuredProvider());
