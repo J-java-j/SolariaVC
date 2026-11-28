@@ -1,5 +1,6 @@
 FROM node:24-bookworm-slim
 WORKDIR /review
+COPY staff-service/scripts/patch-firestore-init.mjs ./scripts/
 COPY staff-service/package*.json ./
 RUN npm ci --no-audit --no-fund
 RUN ./node_modules/.bin/playwright-core install --with-deps chromium

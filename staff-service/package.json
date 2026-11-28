@@ -6,6 +6,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "postinstall": "node scripts/patch-firestore-init.mjs",
     "emulator": "firebase emulators:start --only auth --project demo-solaria-staff --import=.emulator --export-on-exit=.emulator",
     "start": "node server.js",
     "seed": "node seed.js",

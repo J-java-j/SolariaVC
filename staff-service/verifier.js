@@ -3,9 +3,6 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { OAuth2Client } from 'google-auth-library';
 import { hostedTerminal, httpsOrigin, sessionDatabase } from './hosted-terminal.js';
-import { keepServingAfterStrayRejections } from '../server/stray-rejections.mjs';
-
-keepServingAfterStrayRejections();
 
 // Run as a separate, IAM-private Cloud Run service. Neither browser cookies nor
 // Firebase bearer tokens authorize a request to this listener.
@@ -38,7 +35,7 @@ createServer(async (req, res) => {
       res.writeHead(204).end();
     }
   } catch (err) {
-    const status = err.code === 'auth/user-not-found' ? 401 : err.status;
+    const status = err?.code === 'auth/user-not-found' ? 401 : err?.status;
     res.writeHead([401, 403].includes(status) ? status : 503).end();
   }
 }).listen(Number(process.env.PORT || 8080), '0.0.0.0');

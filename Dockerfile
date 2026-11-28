@@ -17,6 +17,7 @@ RUN if [ "$VITE_TEAM_PORTAL_ENABLED" != true ] || [ -z "$VITE_TEAM_FIREBASE_API_
       exit 1; \
     fi
 
+COPY staff-service/scripts/patch-firestore-init.mjs ./staff-service/scripts/
 COPY package*.json ./
 RUN npm ci
 
@@ -36,6 +37,7 @@ ENV PORT=8080
 # The marketing routes use only built-in Node modules. Solaria Sign needs
 # pdf-lib and the Firestore and Cloud Storage clients, which authenticate
 # as the Cloud Run service identity rather than with a key file.
+COPY staff-service/scripts/patch-firestore-init.mjs ./staff-service/scripts/
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist

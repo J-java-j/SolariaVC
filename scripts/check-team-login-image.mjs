@@ -70,11 +70,14 @@ const internal = await get('/guard/terminal');
 check('the internal guard is not public', internal.status === 404, 'status ' + internal.status);
 // There is no network here, so the real Firestore client cannot load credentials. A signed-in
 // request must still get a plain 503, and the server must survive the stray copy of that failure
-// the client leaves unhandled (server/stray-rejections.mjs).
+// the unpatched generated client would otherwise rethrow.
 const outage = await get('/staff/local-api/me', { Cookie: '__Host-solaria_team=' + 'x'.repeat(43) });
 check('a signed-in request without Firestore answers a plain 503', outage.status === 503
   && outage.body.includes('Team Login is unavailable') && !/credential|google/i.test(outage.body), 'status ' + outage.status + ', ' + outage.body.slice(0, 80));
 await new Promise(r => setTimeout(r, 1000));
+const serverLog = await readFile('/tmp/server.log', 'utf8');
+check('the packaged Firestore client reported its fixed initialization diagnostic',
+  serverLog.split('\\n').some(line => line.trim() === 'FIRESTORE_CLIENT_INIT_FAILED'));
 const home = await get('/');
 check('the home page answers 200, after that failure too', home.status === 200 && home.body.includes('id="root"'), 'status ' + home.status);
 const sign = await get('/sign');

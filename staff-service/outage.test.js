@@ -11,6 +11,10 @@ import test from 'node:test';
 
 const handle = 'x'.repeat(43);
 const headers = { Cookie: '__Host-solaria_team=' + handle };
+const verifier = {
+  TEAM_FIREBASE_PROJECT: 'demo-outage', TEAM_FIREBASE_TENANT: 'demo-outage-tenant',
+  TEAM_TERMINAL_CALLER: 'terminal@example.test', TEAM_VERIFIER_ORIGIN: 'https://verifier.example.test',
+};
 const website = { TEAM_PORTAL_ENABLED: 'true', TEAM_AUTH_MODE: 'staging', TEAM_TERMINAL_ORIGIN: 'https://terminal.example.test' };
 
 async function serve(t, script, env, nodeOptions = []) {
@@ -21,7 +25,7 @@ async function serve(t, script, env, nodeOptions = []) {
   const child = spawn(process.execPath, [...nodeOptions, script], {
     cwd: new URL('./', import.meta.url),
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: String(port), ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   let log = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log += data; });
@@ -37,7 +41,7 @@ async function serve(t, script, env, nodeOptions = []) {
     assert.equal(child.exitCode, null, 'exited during startup:\n' + log);
     try { await fetch(base + '/'); break; } catch { await setTimeout(25); }
   }
-  return { base, running: () => child.exitCode === null && child.signalCode === null, log: () => log };
+  return { base, child, running: () => child.exitCode === null && child.signalCode === null, log: () => log };
 }
 
 test('a Firestore outage fails closed without terminating the website or leaking provider details', { timeout: 20000 }, async t => {
@@ -61,9 +65,9 @@ test('a Firestore outage fails closed without terminating the website or leaking
   assert.doesNotMatch(log(), /fictional-private-dependency-detail|x{43}/);
 });
 
-test('a Google client that leaves its failed setup unhandled does not stop the website', { timeout: 20000 }, async t => {
-  // Node's default mode, as the website runs in production.
-  const server = await serve(t, 'fixtures/outage-website.mjs', { ...website, OUTAGE_KIND: 'stray' });
+test('failed initialization in either installed Firestore client leaves the website serving', { timeout: 20000 }, async t => {
+  // Even strict rejection handling must survive the detached SDK observer.
+  const server = await serve(t, 'fixtures/outage-website.mjs', { ...website, OUTAGE_KIND: 'sdk' }, ['--unhandled-rejections=strict']);
   for (let round = 1; round <= 2; round++) {
     const response = await fetch(server.base + '/staff/local-api/me', { headers });
     assert.equal(response.status, 503);
@@ -76,23 +80,36 @@ test('a Google client that leaves its failed setup unhandled does not stop the w
   assert.match(await home.text(), /id="root"/);
   const healthy = await fetch(server.base + '/staff/local-api/me', { headers });
   assert.equal(healthy.status, 200);
-  const strays = server.log().split('\n').filter(line => line.includes('had no handler')).map(line => JSON.parse(line));
-  assert.equal(strays.length, 2, server.log());
-  assert.equal(strays[0].severity, 'ERROR');
-  assert.ok(strays[0].at.some(frame => frame.includes('outage-provider.mjs')), 'the log says where it came from');
-  assert.doesNotMatch(server.log(), /fictional-private-dependency-detail|x{43}/);
+  assert.equal((await healthy.json()).uid, 'fictional-staff');
+  const diagnostics = server.log().split(/\r?\n/).filter(line => line === 'FIRESTORE_CLIENT_INIT_FAILED');
+  assert.equal(diagnostics.length, 2, server.log());
+  assert.doesNotMatch(server.log(), /fictional-private|x{43}/);
 });
 
 test('the verifier keeps answering after the same kind of failure', { timeout: 20000 }, async t => {
-  const server = await serve(t, 'fixtures/outage-verifier.mjs', {
-    TEAM_FIREBASE_PROJECT: 'demo-outage', TEAM_FIREBASE_TENANT: 'demo-outage-tenant',
-    TEAM_TERMINAL_CALLER: 'terminal@example.test', TEAM_VERIFIER_ORIGIN: 'https://verifier.example.test',
-  });
+  const server = await serve(t, 'fixtures/outage-verifier.mjs', verifier, ['--unhandled-rejections=strict']);
   const check = () => fetch(server.base + '/guard/terminal', { headers: { Authorization: 'Bearer fictional', 'X-Terminal-Session': handle } });
-  assert.equal((await check()).status, 503);
+  const failed = await check();
+  assert.equal(failed.status, 503);
+  assert.equal(await failed.text(), '');
   await setTimeout(100);
   assert.ok(server.running(), 'the verifier stopped:\n' + server.log());
   assert.equal((await check()).status, 204);
-  assert.match(server.log(), /had no handler/);
-  assert.doesNotMatch(server.log(), /fictional-private-dependency-detail|x{43}/);
+  assert.match(server.log(), /^FIRESTORE_CLIENT_INIT_FAILED$/m);
+  assert.doesNotMatch(server.log(), /fictional-private|x{43}/);
 });
+
+for (const [name, script, env] of [
+  ['website', 'fixtures/outage-website.mjs', website],
+  ['verifier', 'fixtures/outage-verifier.mjs', verifier],
+]) {
+  test(name + ' terminates on an unrelated unhandled rejection', { timeout: 20000 }, async t => {
+    const { child, log } = await serve(t, script, env);
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+    child.send('reject-unrelated');
+    const [code, signal] = await exited;
+    assert.equal(code, 1);
+    assert.equal(signal, null);
+    assert.match(log(), /TypeError: fictional unrelated application failure/);
+  });
+}

@@ -7,6 +7,12 @@ import { hostedTerminal, sessionDatabase, httpsOrigin } from './hosted-terminal.
 
 import { HttpError } from './http-error.js';
 
+// Labels are application-owned. Never serialize the provider's diagnostic fields.
+const providerDiagnostics = new Map([
+  ['app/network-error', 'AUTH_NETWORK_ERROR'],
+  [14, 'GRPC_UNAVAILABLE'],
+]);
+
 const forbidden = () => new HttpError(403, 'Access denied.');
 const unauthorized = () => new HttpError(401, 'A valid Firebase ID token is required.');
 const badInput = (message) => new HttpError(400, message);
@@ -256,20 +262,22 @@ export function staffServer(provider) {
       [status, body] = await handle(req);
     } catch (err) {
       let error = err;
-      if (err.code === 'auth/user-disabled') error = forbidden();
-      if (['auth/invalid-id-token', 'auth/id-token-expired', 'auth/id-token-revoked', 'auth/argument-error', 'auth/session-cookie-expired', 'auth/session-cookie-revoked', 'auth/invalid-session-cookie'].includes(err.code)) error = unauthorized();
-      if (err.code === 'auth/user-not-found') error = new HttpError(404, 'Account not found.');
-      if (err.code === 'auth/email-already-exists') error = new HttpError(409, 'Email address already in use.');
-      if (err.code === 'auth/invalid-email') error = badInput('Invalid email.');
-      if (err.code === 'auth/mismatching-tenant-id') {
+      if (err?.code === 'auth/user-disabled') error = forbidden();
+      if (['auth/invalid-id-token', 'auth/id-token-expired', 'auth/id-token-revoked', 'auth/argument-error', 'auth/session-cookie-expired', 'auth/session-cookie-revoked', 'auth/invalid-session-cookie'].includes(err?.code)) error = unauthorized();
+      if (err?.code === 'auth/user-not-found') error = new HttpError(404, 'Account not found.');
+      if (err?.code === 'auth/email-already-exists') error = new HttpError(409, 'Email address already in use.');
+      if (err?.code === 'auth/invalid-email') error = badInput('Invalid email.');
+      if (err?.code === 'auth/mismatching-tenant-id') {
         // The sign-in page signed in to a different tenant than this server checks: a build or service setting is wrong.
         console.error('Team Login tenant mismatch: the token is not from TEAM_FIREBASE_TENANT. Rebuild the website with the service\'s tenant.');
         error = new HttpError(503, 'Team Login is set up incorrectly on this site, so sign-in cannot finish. Tell the site administrator.');
       }
       const known = error instanceof HttpError;
       status = known ? error.status : 503;
-      // The error's code or class says which dependency failed. Its message can describe the request, so it stays out.
-      if (!known) console.error('Staff provider request failed: ' + (/^[\w./-]{1,64}$/.test(String(err?.code ?? '')) ? err.code : String(err?.name).slice(0, 80)));
+      if (!known) {
+        const diagnostic = providerDiagnostics.get(err?.code) ?? 'STAFF_PROVIDER_FAILURE';
+        console.error('Staff provider request failed: ' + diagnostic);
+      }
       const message = known ? error.message
         : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.';
       if ((launch || inbox) && status === 401) {

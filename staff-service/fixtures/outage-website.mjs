@@ -11,3 +11,7 @@ registerHooks({
   }
 });
 await import('../../server/index.js');
+
+process.once('message', message => {
+  if (message === 'reject-unrelated') Promise.reject(new TypeError('fictional unrelated application failure'));
+});

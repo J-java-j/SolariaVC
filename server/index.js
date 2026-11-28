@@ -14,9 +14,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CARD_PROFILES, getCardProfile } from './card-profiles.js';
 import { guardTeamDestination } from './team-access.mjs';
-import { keepServingAfterStrayRejections } from './stray-rejections.mjs';
-
-keepServingAfterStrayRejections();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '..', 'dist');
 // The one address the site is listed under in search.

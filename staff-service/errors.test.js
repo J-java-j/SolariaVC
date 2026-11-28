@@ -32,7 +32,7 @@ test('a backend failure on the hosted service is not described as a local servic
   assert.equal(status, 503);
   assert.doesNotMatch(body.error, /local/i);
   assert.match(body.error, /Team Login is unavailable/);
-  assert.ok(errors.includes('Staff provider request failed: app/network-error'), 'the dependency failure is logged with its code');
+  assert.ok(errors.includes('Staff provider request failed: AUTH_NETWORK_ERROR'), 'the dependency failure is logged with its code');
   assert.ok(!errors.some(line => line.includes('fictional-uid')), 'but not with its message');
 });
 
@@ -62,4 +62,20 @@ test('a shortcut that fails opens a page that says so, not raw JSON', async t =>
     assert.ok(body.includes('<h1>') && body.includes(text) && body.includes('href="/staff"'), path + ': ' + body);
   }
   assert.ok(errors.some(line => line.includes('Staff provider request failed')));
+});
+
+test('provider-controlled codes, names, stack frames and messages never reach the recovery log', async t => {
+  let failure;
+  const { call, errors } = await serve(t, {
+    verifyIdToken: async () => { throw failure; },
+  });
+  for (const code of ['fictional-private-code', 'invalid code', 987654, null]) {
+    failure = Object.assign(new Error('fictional-private-message'), {
+      code, name: 'fictional-private-name', stack: 'Error\n    at fictional-private-frame',
+    });
+    const { status, body } = await call('GET', '/me');
+    assert.equal(status, 503);
+    assert.doesNotMatch(body.error, /fictional-private/);
+  }
+  assert.deepEqual(errors, Array(4).fill('Staff provider request failed: STAFF_PROVIDER_FAILURE'));
 });
