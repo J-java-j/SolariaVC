@@ -42,7 +42,7 @@ COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY staff-service/package*.json ./staff-service/
 RUN npm ci --prefix staff-service --omit=dev && npm cache clean --force
-COPY staff-service/owner-setup.js staff-service/api.js staff-service/provider.js staff-service/invitations.js staff-service/session.js staff-service/terminal-handoff.js staff-service/hosted-terminal.js staff-service/verifier.js staff-service/destinations.json ./staff-service/
+COPY staff-service/owner-setup.js staff-service/api.js staff-service/http-error.js staff-service/provider.js staff-service/invitations.js staff-service/session.js staff-service/terminal-handoff.js staff-service/hosted-terminal.js staff-service/verifier.js staff-service/destinations.json ./staff-service/
 ARG VITE_TEAM_FIREBASE_API_KEY
 ARG VITE_TEAM_FIREBASE_TENANT
 # The build stage only finishes with the portal enabled. The server refuses to start if the

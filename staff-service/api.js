@@ -5,12 +5,7 @@ import { browserSession, destination } from './session.js';
 import { terminalHandoff } from './terminal-handoff.js';
 import { hostedTerminal, sessionDatabase, httpsOrigin } from './hosted-terminal.js';
 
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
+import { HttpError } from './http-error.js';
 
 const forbidden = () => new HttpError(403, 'Access denied.');
 const unauthorized = () => new HttpError(401, 'A valid Firebase ID token is required.');
@@ -271,9 +266,10 @@ export function staffServer(provider) {
         console.error('Team Login tenant mismatch: the token is not from TEAM_FIREBASE_TENANT. Rebuild the website with the service\'s tenant.');
         error = new HttpError(503, 'Team Login is set up incorrectly on this site, so sign-in cannot finish. Tell the site administrator.');
       }
-      status = error.status || 503;
-      if (!error.status) console.error('Staff provider request failed', err.code || err.name, String(err.message || '').slice(0, 200));
-      const message = error.status ? error.message
+      const known = error instanceof HttpError;
+      status = known ? error.status : 503;
+      if (!known) console.error('Staff provider request failed');
+      const message = known ? error.message
         : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.';
       if ((launch || inbox) && status === 401) {
         const origin = path === '/outbox' ? provider.portalOrigin : '';

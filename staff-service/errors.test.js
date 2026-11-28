@@ -32,7 +32,7 @@ test('a backend failure on the hosted service is not described as a local servic
   assert.equal(status, 503);
   assert.doesNotMatch(body.error, /local/i);
   assert.match(body.error, /Team Login is unavailable/);
-  assert.ok(errors.some(line => line.includes('backend unavailable')), 'the cause reaches the server log');
+  assert.ok(errors.some(line => line.includes('Staff provider request failed')), 'the dependency failure is logged');
 });
 
 test('a sign-in token from another tenant is reported as a configuration problem', async t => {
@@ -60,5 +60,5 @@ test('a shortcut that fails opens a page that says so, not raw JSON', async t =>
     assert.match(response.headers.get('content-type'), /^text\/html/, path);
     assert.ok(body.includes('<h1>') && body.includes(text) && body.includes('href="/staff"'), path + ': ' + body);
   }
-  assert.ok(errors.some(line => line.includes('backend unavailable')));
+  assert.ok(errors.some(line => line.includes('Staff provider request failed')));
 });

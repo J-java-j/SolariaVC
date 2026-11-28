@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { getFirestore } from 'firebase-admin/firestore';
 import { postTicket } from './terminal-handoff.js';
@@ -8,7 +9,7 @@ const secret = () => randomBytes(32).toString('base64url');
 const key = value => createHash('sha256').update(value).digest('hex');
 const valid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const active = record => record && record.expires.toMillis() > Date.now();
-const denied = (status = 401) => Object.assign(new Error(status === 403 ? 'Access denied.' : 'Team login required.'), { status });
+const denied = (status = 401) => new HttpError(status, status === 403 ? 'Access denied.' : 'Team login required.');
 // The portal page asks /me on nearly every click. Remember a passed sign-in check for up to
 // 10 s, never past the session's own end, keyed by the cookie's hash. Refusals are never kept;
 // signing out and every fresh check (all changes ask for one) replace what was remembered.

@@ -60,3 +60,5 @@ Use the [production configuration template](../../staff-service/production.env.e
 | `cutover-team-login-terminal.py` | For the original two-service cutover, validate the Owner session and expected single-revision allocations, prepare tagged revisions, then switch and check traffic. Requires `TEAM_OWNER_EMAIL`, `TEAM_EXPECTED_OWNER_UID`, both expected serving revision names, and `TEAM_EXPECTED_TERMINAL_IMAGE` pinned by digest. |
 
 These utilities run manually. Building or testing this repository does not execute the bootstrap, image publication or traffic switch. Keep local credential files, rollback records and generated invitation messages outside Git.
+
+After building the website, run `node --test staff-service/website-outage.test.js` to check the public HTTP server during a mocked Firestore outage. The test uses fictional identities and a child process so a server crash fails the test.

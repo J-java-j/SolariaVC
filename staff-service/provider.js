@@ -1,3 +1,4 @@
+import { HttpError } from './http-error.js';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { invite } from './invitations.js';
@@ -99,7 +100,7 @@ export async function provision(provider, fields, role, sendInvite = false) {
   // Keep the account on delivery failure. A manager can retry the invitation.
   if (sendInvite) {
     try { await invite(provider, user.email); }
-    catch { throw Object.assign(new Error('Account created. Use Resend invitation to retry delivery.'), { status: 502, account: { ...profile(user), role } }); }
+    catch { throw Object.assign(new HttpError(502, 'Account created. Use Resend invitation to retry delivery.'), { account: { ...profile(user), role } }); }
   }
   return { ...profile(user), role };
 }
