@@ -62,7 +62,7 @@ function accountWriter(auth, projectId, identity, accessToken) {
       headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
       body: JSON.stringify(fields)
     });
-    if (!response.ok) throw new Error('Local Firebase account update failed.');
+    if (!response.ok) throw new Error('Identity Toolkit account update failed with HTTP ' + response.status + '.');
     return auth.getUser(user.uid);
   };
 }

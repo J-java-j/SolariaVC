@@ -57,10 +57,11 @@ export async function request<T>(path: string, method = 'GET', fields?: object, 
       method, credentials: 'same-origin', headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), 'X-Team-Request': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify(fields), cache: 'no-store',
     });
-  } catch { throw new Error('Could not reach the local staff service.'); }
+  } catch { throw new Error(import.meta.env.DEV ? 'Could not reach the local staff service.' : 'Could not reach Team Login. Check your connection and try again.'); }
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, details.error || 'The local staff service is unavailable.');
+    throw new ApiError(response.status, details.error ||
+      (import.meta.env.DEV ? 'The local staff service is unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.'));
   }
   return response.json();
 }

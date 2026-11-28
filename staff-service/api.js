@@ -236,6 +236,11 @@ export function staffServer(provider) {
       if (err.code === 'auth/user-not-found') error = new HttpError(404, 'Account not found.');
       if (err.code === 'auth/email-already-exists') error = new HttpError(409, 'Email address already in use.');
       if (err.code === 'auth/invalid-email') error = badInput('Invalid email.');
+      if (err.code === 'auth/mismatching-tenant-id') {
+        // The sign-in page signed in to a different tenant than this server checks: a build or service setting is wrong.
+        console.error('Team Login tenant mismatch: the token is not from TEAM_FIREBASE_TENANT. Rebuild the website with the service\'s tenant.');
+        error = new HttpError(503, 'Team Login is set up incorrectly on this site, so sign-in cannot finish. Tell the site administrator.');
+      }
       status = error.status || 503;
       if ((launch || inbox) && status === 401) {
         const origin = path === '/outbox' ? provider.portalOrigin : '';
@@ -246,8 +251,9 @@ export function staffServer(provider) {
         res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!doctype html><title>Access denied</title><h1>Access denied</h1><a href="/staff">Team portal</a>'); return;
       }
-      body = { error: error.status ? error.message : 'Local authentication service unavailable.' };
-      if (!error.status) console.error('Staff provider request failed', err.code || err.name);
+      body = { error: error.status ? error.message
+        : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.' };
+      if (!error.status) console.error('Staff provider request failed', err.code || err.name, String(err.message || '').slice(0, 200));
     }
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
