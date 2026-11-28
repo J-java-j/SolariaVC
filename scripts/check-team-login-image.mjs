@@ -32,9 +32,13 @@ const probe = `
 import { readFile } from 'node:fs/promises';
 const base = 'http://127.0.0.1:8080', tenant = ${JSON.stringify(tenant)}, results = [];
 const check = (name, ok, detail = '') => results.push({ name, ok: Boolean(ok), detail });
-async function get(path) {
-  const r = await fetch(base + path, { redirect: 'manual' });
-  return { status: r.status, type: r.headers.get('content-type') || '', location: r.headers.get('location'), body: await r.text() };
+async function get(path, headers = {}) {
+  try {
+    const r = await fetch(base + path, { headers, redirect: 'manual', signal: AbortSignal.timeout(30000) });
+    return { status: r.status, type: r.headers.get('content-type') || '', location: r.headers.get('location'), body: await r.text() };
+  } catch (e) {
+    return { status: 0, type: '', location: null, body: 'no answer (' + (e.cause?.code || e.name) + ')' };
+  }
 }
 let up = false;
 for (let i = 0; i < 150 && !up; i++) {
@@ -64,8 +68,15 @@ for (const id of ['terminal', 'terminal-admin']) {
 }
 const internal = await get('/guard/terminal');
 check('the internal guard is not public', internal.status === 404, 'status ' + internal.status);
+// There is no network here, so the real Firestore client cannot load credentials. A signed-in
+// request must still get a plain 503, and the server must survive the stray copy of that failure
+// the client leaves unhandled (server/stray-rejections.mjs).
+const outage = await get('/staff/local-api/me', { Cookie: '__Host-solaria_team=' + 'x'.repeat(43) });
+check('a signed-in request without Firestore answers a plain 503', outage.status === 503
+  && outage.body.includes('Team Login is unavailable') && !/credential|google/i.test(outage.body), 'status ' + outage.status + ', ' + outage.body.slice(0, 80));
+await new Promise(r => setTimeout(r, 1000));
 const home = await get('/');
-check('the home page answers 200', home.status === 200 && home.body.includes('id="root"'), 'status ' + home.status);
+check('the home page answers 200, after that failure too', home.status === 200 && home.body.includes('id="root"'), 'status ' + home.status);
 const sign = await get('/sign');
 check('the Solaria Sign page answers 200', sign.status === 200 && sign.type.startsWith('text/html'), 'status ' + sign.status);
 const missing = await get('/no-such-page');
