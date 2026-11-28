@@ -79,7 +79,8 @@ async function readFields(req, creating, provider) {
 export function staffServer(provider) {
   const { auth } = provider;
   const session = browserSession(provider);
-  const db = provider.app && sessionDatabase(provider.app);
+  // Tests may hand in an in-memory session store as provider.db; configuredProvider never sets it.
+  const db = provider.db ?? (provider.app && sessionDatabase(provider.app));
   const hosted = db && hostedTerminal(auth, db, httpsOrigin(process.env.TEAM_TERMINAL_ORIGIN));
   const terminal = hosted || (provider.base && process.env.TEAM_LOCAL_TERMINAL === '1' ? terminalHandoff() : null);
   // This independently running service is the single portal writer. Serialize
@@ -114,7 +115,9 @@ export function staffServer(provider) {
     }
     if (req.method === 'GET' && path === '/me') return [200, await currentRole(req)];
     if (req.method === 'GET' && path === '/accounts') {
-      const actor = await currentRole(req, true);
+      // The list shows other people's details, so it follows the reader's current role and status, not the
+      // 10-second memory. Every other remembered read is checked again at its destination.
+      const actor = await currentRole(req, true, false, undefined, true);
       const accounts = [];
       let page;
       do {
