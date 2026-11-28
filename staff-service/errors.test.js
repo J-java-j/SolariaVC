@@ -20,7 +20,7 @@ async function serve(t, auth) {
       headers: { Authorization: 'Bearer fictional-token', 'X-Team-Request': '1', Origin: origin } });
     return { status: response.status, body: await response.json() };
   };
-  return { call, errors };
+  return { base, call, errors };
 }
 
 test('a backend failure on the hosted service is not described as a local service', async t => {
@@ -44,4 +44,21 @@ test('a sign-in token from another tenant is reported as a configuration problem
   assert.doesNotMatch(body.error, /local/i);
   assert.match(body.error, /set up incorrectly/);
   assert.ok(errors.some(line => line.includes('TEAM_FIREBASE_TENANT')), 'the log names the setting to check');
+});
+
+test('a shortcut that fails opens a page that says so, not raw JSON', async t => {
+  const { base, errors } = await serve(t, {
+    verifySessionCookie: async () => { throw new Error('backend unavailable'); },
+  });
+  for (const [path, status, text] of [
+    ['/staff/launch/website', 503, 'Team Login is unavailable right now'],
+    ['/staff/launch/no-such-shortcut', 404, 'Unknown shortcut'],
+  ]) {
+    const response = await fetch(base + path, { headers: { Cookie: '__Host-solaria_team=fictional' }, redirect: 'manual' });
+    const body = await response.text();
+    assert.equal(response.status, status, path);
+    assert.match(response.headers.get('content-type'), /^text\/html/, path);
+    assert.ok(body.includes('<h1>') && body.includes(text) && body.includes('href="/staff"'), path + ': ' + body);
+  }
+  assert.ok(errors.some(line => line.includes('backend unavailable')));
 });

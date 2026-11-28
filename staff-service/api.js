@@ -242,18 +242,24 @@ export function staffServer(provider) {
         error = new HttpError(503, 'Team Login is set up incorrectly on this site, so sign-in cannot finish. Tell the site administrator.');
       }
       status = error.status || 503;
+      if (!error.status) console.error('Staff provider request failed', err.code || err.name, String(err.message || '').slice(0, 200));
+      const message = error.status ? error.message
+        : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.';
       if ((launch || inbox) && status === 401) {
         const origin = path === '/outbox' ? provider.portalOrigin : '';
         res.writeHead(303, { Location: origin + '/staff?launch=' + encodeURIComponent(launch?.[1] || 'outbox'), 'Set-Cookie': session.clear });
         res.end(); return;
       }
-      if ((launch || inbox) && status === 403) {
-        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end('<!doctype html><title>Access denied</title><h1>Access denied</h1><a href="/staff">Team portal</a>'); return;
+      if (launch || inbox) {
+        // A shortcut is a navigation, usually in a new tab, so every failure is a small page with a way back.
+        const [title, ...rest] = status === 403 ? ['Access denied'] : message.split(/(?<=\.) /);
+        const text = value => value.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+        res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<!doctype html><meta charset="utf-8"><title>' + text(title.replace(/\.$/, '')) + '</title><h1>' + text(title.replace(/\.$/, '')) + '</h1>' +
+          (rest.length ? '<p>' + text(rest.join(' ')) + '</p>' : '') + '<a href="/staff">Team portal</a>');
+        return;
       }
-      body = { error: error.status ? error.message
-        : provider.base ? 'Local authentication service unavailable.' : 'Team Login is unavailable right now. Try again in a few minutes.' };
-      if (!error.status) console.error('Staff provider request failed', err.code || err.name, String(err.message || '').slice(0, 200));
+      body = { error: message };
     }
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
