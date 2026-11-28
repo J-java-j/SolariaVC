@@ -126,3 +126,28 @@ test('Direct Terminal entries, password layers, role updates and portal sign-out
   assert.equal((await page.goto(tool + '/')).status(), 403);
   t.diagnostic('Demotion and deactivation enforced with both Terminal passwords already satisfied');
 });
+
+test('An open Terminal Admin tab returns to Team Login after a portal sign-out', { skip: hosted }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const provider = connectEmulator();
+  const email = 'admin-tab-' + Date.now() + '@example.test';
+  const account = await provision(provider, { email, password, displayName: 'Admin tab test' }, 'board-admin');
+  t.after(() => provider.auth.deleteUser(account.uid));
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await enter(page, '/admin', email);
+  await page.getByLabel('Admin password', { exact: true }).fill(adminPassword);
+  await page.getByRole('button', { name: 'SIGN IN', exact: true }).click();
+  const mode = page.getByRole('radio', { name: 'AUTO', exact: true });
+  await mode.waitFor();
+  const portal = await ctx.newPage();
+  await portal.goto(site + '/staff');
+  await portal.locator('.portal-user-trigger').click();
+  await portal.getByRole('button', { name: 'Sign out' }).click();
+  await portal.getByLabel('Email', { exact: true }).waitFor();
+  // The next action in the open admin tab meets Team Login's refusal, not an expired admin password.
+  await mode.click();
+  await page.waitForURL(site + '/staff?launch=terminal-admin', { timeout: 10000 });
+  await page.getByLabel('Email', { exact: true }).waitFor();
+});
