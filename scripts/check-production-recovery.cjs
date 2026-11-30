@@ -24,12 +24,12 @@ async function main() {
     await link.click();
     const recovery = await tab;
     await recovery.waitForURL(origin + '/staff?recover=1');
-    await recovery.getByRole('heading', {name:'Recover your Team Login'}).waitFor();
+    await recovery.getByRole('heading', {name:'Reset your password'}).waitFor();
     await page.getByRole('heading', {name:'Set your password'}).waitFor();
     console.log('PASS expired/invalid invitation opens recovery in a separate tab');
-    await recovery.getByText('Enter a setup code from your email', {exact:true}).click();
-    await recovery.getByLabel('Private setup code').fill('invalid-private-code-example');
-    await recovery.getByRole('button', {name:'Continue to password setup'}).click();
+    await recovery.getByRole('link', {name:'Enter code from email'}).click();
+    await recovery.getByLabel('Code from your email').fill('invalid-private-code-example');
+    await recovery.getByRole('button', {name:'Continue'}).click();
     await recovery.getByRole('heading', {name:'Set your password'}).waitFor();
     await recovery.goto(origin + '/staff?recover=1');
     console.log('PASS private code entry opens password setup without sending the code in the URL path or query');

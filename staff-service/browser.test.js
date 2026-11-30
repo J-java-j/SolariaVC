@@ -58,11 +58,11 @@ test('password recovery reaches the local API through the development server', a
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:5173/staff');
-  await page.getByRole('link', { name: 'Request password recovery' }).click();
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
   // An address with no account: the API answers 202 without sending anything or saying whether it exists.
   await page.getByLabel('Email', { exact: true }).fill('nobody-' + randomUUID() + '@example.test');
-  await button(page, 'Email me a password link').click();
-  await page.getByRole('status').filter({ hasText: 'If your account is eligible, check your inbox' }).waitFor({ timeout: 10000 });
+  await button(page, 'Send reset email').click();
+  await page.getByRole('status').filter({ hasText: 'If your account is eligible, check your email' }).waitFor({ timeout: 10000 });
   assert.equal(await page.getByText('Could not send the request.').count(), 0);
 });
 
@@ -143,14 +143,14 @@ test('connected portal in Chrome, including cross-session access changes', { tim
   await roleTag(member, 'Staff');
   const reused = await session();
   await reused.goto(invite);
-  await reused.getByText('This invitation has expired or has already been used.').waitFor();
+  await reused.getByText('This code is invalid, has expired or has already been used.').waitFor();
   await reused.getByRole('link', { name: 'Request a new invitation' }).waitFor();
   // The emulator does not age its action codes. Exercise Firebase's expiry
   // response explicitly in addition to the real consumed-code check above.
   await reused.route('**/accounts:resetPassword?*', r => r.fulfill({ status: 400, contentType: 'application/json',
     headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error: { message: 'EXPIRED_OOB_CODE' } }) }));
   await reused.reload();
-  await reused.getByText('This invitation has expired or has already been used.').waitFor();
+  await reused.getByText('This code is invalid, has expired or has already been used.').waitFor();
   await reused.close();
   await member.locator('.portal-user-trigger').click();
   await button(member, 'Settings').click();

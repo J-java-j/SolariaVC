@@ -52,10 +52,11 @@ async function readFields(req, creating, provider) {
   try { fields = JSON.parse(Buffer.concat(chunks).toString()); }
   catch { throw badInput('Invalid JSON.'); }
   if (creating === 'recovery') {
-    if (!fields || Object.keys(fields).length !== 1 || typeof fields.email !== 'string') throw badInput('Enter your email.');
+    if (!fields || Object.keys(fields).some(key => key !== 'email' && key !== 'launch') || typeof fields.email !== 'string') throw badInput('Enter your email.');
     const email = fields.email.trim().toLowerCase();
     if (email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) throw badInput('Enter your email.');
-    return { email };
+    if (fields.launch !== undefined && !['terminal', 'terminal-admin'].includes(fields.launch)) throw badInput('Unknown Terminal entry.');
+    return { email, launch: fields.launch };
   }
   const allowed = creating ? ['displayName', 'email', 'role'] : ['displayName', 'role', 'active'];
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length ||
@@ -194,7 +195,7 @@ export function staffServer(provider) {
               return true;
             });
             if (send) {
-              await invite(provider, fields.email, user.providerData.some(p => p.providerId === 'password'));
+              await invite(provider, fields.email, user.providerData.some(p => p.providerId === 'password'), fields.launch);
               console.info('Team recovery email accepted by mail provider');
             }
           }

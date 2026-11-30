@@ -3,6 +3,7 @@ import Button from '../../components/ui/Button';
 import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './PortalScreens';
 import type { Account, AccountInput, PreviewView, Role } from './accounts';
 import { ApiError, currentAccount, login, changePassword, request, roster } from './localApi';
+import { authPath } from './authPath';
 import PasswordForm from './PasswordForm';
 import AccountSettings from './AccountSettings';
 
@@ -34,50 +35,63 @@ export default function ConnectedPortal() {
   if (code !== null) {
     const finish = async () => {
       await request('/session', 'DELETE');
-      history.replaceState(null, '', '/staff');
+      history.replaceState(null, '', authPath('signin'));
       setCode(null);
     };
     return <PortalFrame connected view="signin" page="dashboard" navigate={finish}>
       <main id="portal-main" className="container-x portal-main"><PasswordForm key={code} code={code} onSignIn={finish} /></main>
     </PortalFrame>;
   }
-  if (new URLSearchParams(location.search).get('recover') === '1') return <RecoveryPage />;
+  const params = new URLSearchParams(location.search);
+  if (params.get('code') === '1' || params.get('recover') === '1') {
+    return <PortalFrame connected view="signin" page="dashboard" navigate={() => location.assign(authPath('signin'))}>
+      <main id="portal-main" className="container-x portal-main"><section className="portal-signin-panel">
+        <div className="portal-print" aria-hidden="true"><span /></div>
+        {params.get('code') === '1' ? <CodeEntryPage /> : <ResetPage />}
+        <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
+      </section></main>
+    </PortalFrame>;
+  }
   return <WorkspacePortal />;
 }
 
-function RecoveryPage() {
+function CodeEntryPage() {
+  return <><h1>Enter your code</h1>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const code = String(new FormData(event.currentTarget).get('code')).trim();
+      const link = new URL(authPath('signin'), location.origin);
+      link.hash = new URLSearchParams({ invite: code }).toString();
+      location.assign(link.href);
+    }}>
+      <label className="field-label">Code from your email<input className="field" name="code" type="password"
+        autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required pattern="[A-Za-z0-9_\-]{16,2048}" maxLength={2048} /></label>
+      <Button type="submit">Continue</Button>
+    </form>
+  </>;
+}
+
+function ResetPage() {
   const [status, setStatus] = useState<'ready' | 'sending' | 'sent' | 'error'>('ready');
-  return <PortalFrame connected view="signin" page="dashboard" navigate={() => location.assign('/staff')}>
-    <main id="portal-main" className="container-x portal-main"><section className="portal-signin-panel">
-      <h1>Recover your Team Login</h1>
-      {status === 'sent' ? <p role="status">If your account is eligible, check your inbox for a new password link.</p> :
-        <form onSubmit={async event => {
-          event.preventDefault();
-          if (status === 'sending') return;
-          const email = String(new FormData(event.currentTarget).get('email') || '').trim();
-          setStatus('sending');
-          try { await request('/recovery', 'POST', { email }); setStatus('sent'); }
-          catch { setStatus('error'); }
-        }}>
-          <label className="field-label">Email<input className="field" type="email" name="email" required autoComplete="email" maxLength={254} /></label>
-          {status === 'error' && <p className="form-error" role="alert">Could not send the request. Please try again in a few minutes.</p>}
-          <Button type="submit" disabled={status === 'sending'}>{status === 'sending' ? 'Requesting…' : 'Email me a password link'}</Button>
-        </form>}
-      <details><summary>Enter a setup code from your email</summary>
-        <form onSubmit={event => {
-          event.preventDefault();
-          const code = String(new FormData(event.currentTarget).get('setup-code') || '').trim();
-          const link = new URL('/staff', location.origin);
-          link.hash = new URLSearchParams({ invite: code }).toString();
-          location.assign(link.href);
-        }}>
-          <label className="field-label">Private setup code<input className="field" name="setup-code" type="password" required autoComplete="off" spellCheck={false} pattern="[A-Za-z0-9_\-]{16,2048}" /></label>
-          <Button type="submit">Continue to password setup</Button>
-        </form>
-      </details>
-      <a className="portal-text-action" href="/staff">Back to sign in</a>
-    </section></main>
-  </PortalFrame>;
+  return <><h1>Reset your password</h1>
+    {status === 'sent' ? <p role="status">If your account is eligible, check your email. Open the link or enter the code to set your password.</p> :
+      <form onSubmit={async event => {
+        event.preventDefault();
+        if (status === 'sending') return;
+        const email = String(new FormData(event.currentTarget).get('email') || '').trim();
+        const launch = new URLSearchParams(location.search).get('launch');
+        setStatus('sending');
+        try {
+          await request('/recovery', 'POST', { email, ...(launch === 'terminal' || launch === 'terminal-admin' ? { launch } : {}) });
+          setStatus('sent');
+        } catch { setStatus('error'); }
+      }}>
+        <label className="field-label">Email<input className="field" type="email" name="email" required autoComplete="email" maxLength={254} /></label>
+        {status === 'error' && <p className="form-error" role="alert">Could not send the request. Please try again in a few minutes.</p>}
+        <Button type="submit" disabled={status === 'sending'}>{status === 'sending' ? 'Sending…' : 'Send reset email'}</Button>
+      </form>}
+    <a className="portal-text-action portal-auth-link" href={authPath('code')}>Enter code from email</a>
+  </>;
 }
 
 function WorkspacePortal() {

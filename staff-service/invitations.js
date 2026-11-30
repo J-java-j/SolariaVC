@@ -1,10 +1,16 @@
-function setupLink(origin, code) {
-  const url = new URL('/staff', origin);
+function portalUrl(origin, path, launch) {
+  const url = new URL(path, origin);
+  if (launch === 'terminal' || launch === 'terminal-admin') url.searchParams.set('launch', launch);
+  return url;
+}
+
+function setupLink(origin, code, launch) {
+  const url = portalUrl(origin, '/staff', launch);
   url.hash = new URLSearchParams({ invite: code }).toString();
   return url.href;
 }
 
-export async function invite(provider, email, resetting = false) {
+export async function invite(provider, email, resetting = false, launch) {
   const action = await provider.auth.generatePasswordResetLink(email);
   if (!provider.mail) return; // Firebase already recorded the message in its emulator outbox.
   const code = new URL(action).searchParams.get('oobCode');
@@ -25,15 +31,15 @@ export async function invite(provider, email, resetting = false) {
       throw new Error('Could not validate the new invitation.');
     }
   }
-  const link = setupLink(provider.portalOrigin, code);
-  const recovery = new URL('/staff?recover=1', provider.portalOrigin).href;
+  const link = setupLink(provider.portalOrigin, code, launch);
+  const codeEntry = portalUrl(provider.portalOrigin, '/staff?code=1', launch).href;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + provider.mail.key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: provider.mail.sender, to: [email], subject: resetting ? 'Reset your Solaria Team Portal password' : 'Your Solaria Team Portal invitation',
-      text: 'Set your password for the Solaria Team Portal using this one-time link:\n' + link + '\n\nIf your email app changes the link, open ' + recovery + ' and enter this private setup code: ' + code,
+      text: 'Set your password for the Solaria Team Portal using this one-time link:\n' + link + '\n\nIf your email app changes the link, open ' + codeEntry + ' and enter the code from this email: ' + code,
       html: '<p>' + (resetting ? 'You requested a Team Portal password reset.' : 'You have been invited to the Solaria Team Portal.') + '</p><p><a href="' + link + '">Set your password</a></p>' +
-        '<p>If the button says your link expired, <a href="' + recovery + '">open Team Login recovery</a> and enter this private setup code from this email:</p><p><code>' + code + '</code></p>' }),
+        '<p>If the button says your link expired, <a href="' + codeEntry + '">open the code entry page</a> and enter the code from this email:</p><p><code>' + code + '</code></p>' }),
   });
   if (!response.ok) throw new Error('Invitation delivery failed.');
 }

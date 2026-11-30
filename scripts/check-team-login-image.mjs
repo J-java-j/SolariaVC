@@ -54,7 +54,7 @@ check('/staff answers 200 with the staff page', staff.status === 200 && entry, '
 const chunk = entry && /ConnectedPortal-[A-Za-z0-9_-]+\\.js/.exec((await get('/assets/' + entry)).body)?.[0];
 check('/staff loads Team Login, not the old launcher', chunk, chunk || 'no portal chunk in ' + entry);
 const portal = chunk ? (await get('/assets/' + chunk)).body : '';
-check('the portal bundle holds the sign-in form', portal.includes('"Sign in"') && portal.includes('Request password recovery'));
+check('the portal bundle holds the sign-in form', portal.includes('"Sign in"') && portal.includes('Forgot password?') && portal.includes('Have a code from your email?'));
 check('the portal bundle signs in to tenant ' + tenant, portal.includes(JSON.stringify(tenant)));
 const me = await get('/staff/local-api/me');
 let error;

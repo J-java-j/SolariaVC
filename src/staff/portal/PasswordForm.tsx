@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Button from '../../components/ui/Button';
+import { authPath } from './authPath';
 import { invitation } from './localApi';
 
 type Props = { code: string; onSignIn: () => void };
@@ -17,6 +18,7 @@ export default function PasswordForm({ code, onSignIn }: Props) {
   }, [code]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const next = String(fields.get('new'));
@@ -39,7 +41,7 @@ export default function PasswordForm({ code, onSignIn }: Props) {
     {done ? <><p role="status">Your password is set.</p><Button onClick={onSignIn}>Go to sign in</Button></>
       : <>
         {recipient && <p>{recipient}</p>}
-        {!recipient && !error && <p role="status">Checking invitation…</p>}
+        {!recipient && !error && <p role="status">Checking your code…</p>}
         {recipient && <form onSubmit={submit}>
           <div><label className="field-label">New password<input className="field" type="password" name="new" autoComplete="new-password" minLength={6} aria-describedby="password-length" required onInput={() => setMismatch(false)} /></label>
           <p className="portal-fine-print" id="password-length">Use at least 6 characters.</p></div>
@@ -49,7 +51,8 @@ export default function PasswordForm({ code, onSignIn }: Props) {
           <Button type="submit" disabled={busy}>Set password</Button>
         </form>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        {error && <a className="portal-text-action" href="/staff?recover=1" target="_blank" rel="noopener noreferrer">Request a new invitation</a>}
+        {error && <a className="portal-text-action" href={authPath('reset')} target="_blank" rel="noopener noreferrer">Request a new invitation</a>}
+        <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
       </>}
   </section>;
 }

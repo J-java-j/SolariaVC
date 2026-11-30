@@ -25,7 +25,7 @@ async function firebase(action: string, fields: object) {
   const result = await response.json();
   if (!response.ok) {
     const code = result.error?.message?.split(' ')[0];
-    if (['INVALID_OOB_CODE', 'EXPIRED_OOB_CODE'].includes(code)) throw new Error('This invitation has expired or has already been used.');
+    if (['INVALID_OOB_CODE', 'EXPIRED_OOB_CODE'].includes(code)) throw new Error('This code is invalid, has expired or has already been used.');
     if (['EMAIL_NOT_FOUND', 'INVALID_PASSWORD', 'INVALID_LOGIN_CREDENTIALS'].includes(code)) throw new ApiError(401, 'Check your email and password.');
     if (code === 'USER_DISABLED') throw new Error('This account is inactive. Contact your administrator.');
     if (code === 'WEAK_PASSWORD' || code === 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS') throw new PasswordFieldError('next', 'Choose a stronger password and try again.');

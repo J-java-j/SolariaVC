@@ -7,6 +7,7 @@ import {
   type Account, type AccountInput, type PreviewView, type Role,
 } from './accounts';
 import './portal.css';
+import { authPath } from './authPath';
 
 import destinations from '../../../staff-service/destinations.json';
 
@@ -147,11 +148,14 @@ export function SignIn({ onPreview, onLogin, message }: {
       <h1 id="signin-heading">Team sign-in</h1>
       <form onSubmit={submit} noValidate={!onLogin} autoComplete={onLogin ? "on" : "off"}>
         {onLogin ? <div><label className="field-label" htmlFor="portal-email">Email</label><input className="field" id="portal-email" name="email" type="email" required placeholder="Your email" autoComplete="username" /></div> : <div><label className="field-label" htmlFor="portal-username">Username</label><input className="field" id="portal-username" name="username" placeholder="Your username" autoComplete="off" /></div>}
-        <div><label className="field-label" htmlFor="portal-password">Password</label><input className="field" id="portal-password" name="password" type="password" placeholder="Your password" required={Boolean(onLogin)} autoComplete={onLogin ? "current-password" : "off"} /></div>
+        <div><div className={onLogin ? 'portal-password-label' : undefined}>
+          <label className="field-label" htmlFor="portal-password">Password</label>
+          {onLogin && <a className="portal-text-action" href={authPath('reset')}>Forgot password?</a>}
+        </div><input className="field" id="portal-password" name="password" type="password" placeholder="Your password" required={Boolean(onLogin)} autoComplete={onLogin ? "current-password" : "off"} /></div>
         <Button type="submit" size="lg" icon="arrow" className="portal-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
       </form>
       {(notice || message) && <p role="alert" className="form-error">{notice || message}</p>}
-      {onLogin && <a className="portal-text-action" href="/staff?recover=1">Request password recovery</a>}
+      {onLogin && <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('code')}>Have a code from your email?</a></div>}
       {onPreview && <div className="portal-signin-demo"><button className="portal-text-action" onClick={onPreview}>Explore the Staff preview<Arrow /></button></div>}
       <p className="portal-fine-print">{onLogin ? (import.meta.env.DEV ? 'Local emulator · Use a fictional account.' : '') : 'Development preview. Use fictional details only.'}</p>
     </section>

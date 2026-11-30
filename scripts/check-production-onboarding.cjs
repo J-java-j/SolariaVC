@@ -16,7 +16,7 @@ async function main() {
     await page.getByLabel('Email', { exact: true }).waitFor();
     await page.getByLabel('Password', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
-    assert.equal(await page.getByRole('link', { name: 'Request password recovery' }).getAttribute('href'), '/staff?recover=1');
+    assert.equal(await page.getByRole('link', { name: 'Forgot password?' }).getAttribute('href'), '/staff?recover=1');
     const api = await page.request.get(origin + '/staff/local-api/me');
     assert.equal(api.status(), 401);
     for (const entry of ['terminal', 'terminal-admin']) {
