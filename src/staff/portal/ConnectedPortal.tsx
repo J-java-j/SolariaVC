@@ -4,6 +4,7 @@ import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './
 import type { Account, AccountInput, PreviewView, Role } from './accounts';
 import { ApiError, currentAccount, login, changePassword, request, roster } from './localApi';
 import PasswordForm from './PasswordForm';
+import AccountSettings from './AccountSettings';
 
 type Workspace = { user: Account; page: Page; accounts: Account[] };
 
@@ -224,7 +225,7 @@ function WorkspacePortal() {
         {message && <p className="portal-inline-notice" role="status">{message}</p>}
         {workspace.page === 'dashboard'
           ? <Dashboard role={workspace.user.role} onManage={page => navigate(workspace.user.role, page)} />
-          : workspace.page === 'settings' ? <PasswordForm onChange={async (current, next) => {
+          : workspace.page === 'settings' ? <AccountSettings key={workspace.user.id} user={workspace.user} signOut={signOut} changePassword={async (current, next) => {
               try {
                 const token = await changePassword(workspace.user, current, next);
                 await request('/session', 'POST', undefined, token);

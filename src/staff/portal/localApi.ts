@@ -6,6 +6,10 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+export class PasswordFieldError extends Error {
+  constructor(readonly field: 'current' | 'next', message: string) { super(message); }
+}
+
 const identity = (import.meta.env.DEV ? 'http://127.0.0.1:9099/' : 'https://') + 'identitytoolkit.googleapis.com/v1/accounts:';
 const apiKey = import.meta.env.DEV ? 'local-demo' : import.meta.env.VITE_TEAM_FIREBASE_API_KEY;
 
@@ -24,7 +28,7 @@ async function firebase(action: string, fields: object) {
     if (['INVALID_OOB_CODE', 'EXPIRED_OOB_CODE'].includes(code)) throw new Error('This invitation has expired or has already been used.');
     if (['EMAIL_NOT_FOUND', 'INVALID_PASSWORD', 'INVALID_LOGIN_CREDENTIALS'].includes(code)) throw new ApiError(401, 'Check your email and password.');
     if (code === 'USER_DISABLED') throw new Error('This account is inactive. Contact your administrator.');
-    if (code === 'WEAK_PASSWORD' || code === 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS') throw new Error('Choose a stronger password and try again.');
+    if (code === 'WEAK_PASSWORD' || code === 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS') throw new PasswordFieldError('next', 'Choose a stronger password and try again.');
     throw new Error('Firebase could not complete this request. Try again or contact your administrator.');
   }
   return result;
@@ -43,7 +47,7 @@ export async function changePassword(user: Account, current: string, password: s
   let fresh;
   try { fresh = await login(user.username, current); }
   catch (err) {
-    if (err instanceof ApiError && err.status === 401) throw new Error('Current password is incorrect. Re-enter your current password.');
+    if (err instanceof ApiError && err.status === 401) throw new PasswordFieldError('current', 'Current password is incorrect. Re-enter your current password.');
     throw err;
   }
   if ((await currentAccount(fresh)).id !== user.id) throw new Error('Sign in again before changing your password.');

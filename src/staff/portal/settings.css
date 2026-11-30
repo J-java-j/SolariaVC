@@ -1,0 +1,34 @@
+.account-settings { max-width: 960px; }
+.settings-sheet { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding-inline: clamp(18px, 3vw, 38px); }
+.settings-sheet section { display: grid; grid-template-columns: minmax(96px, .32fr) minmax(0, 1fr); gap: 24px; padding-block: 28px; }
+.settings-sheet section + section { border-top: 1px solid var(--line); }
+.settings-sheet h2 { color: var(--pine); font-size: 18px; font-weight: 600; letter-spacing: -.025em; }
+.settings-sheet dt { color: var(--muted); font-size: 13px; }
+.settings-sheet dd { font-size: 17px; line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.settings-identity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.settings-sheet h3 { font-size: 15px; font-weight: 600; }
+.settings-sheet p { color: var(--muted); font-size: 14px; line-height: 1.5; margin-top: 4px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-row > button { flex: none; }
+.settings-session { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+.settings-editor { display: grid; gap: 14px; max-width: 28rem; margin-top: 18px; }
+.settings-input { position: relative; }
+.settings-input .field { padding-right: 64px; }
+.settings-input button { position: absolute; inset: 0 0 0 auto; min-width: 56px; color: var(--pine); font-size: 13px; font-weight: 600; }
+.settings-sheet .btn, .settings-input button { min-height: 44px; }
+.settings-sheet :is(input, button):focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+.settings-input .field[aria-invalid=true] { border-color: #933e33; }
+.settings-sheet .settings-hint, .settings-sheet .settings-error { font-size: 13px; }
+.settings-sheet .settings-error { color: #85372d; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.settings-sheet .settings-success { color: var(--pine); font-weight: 500; margin-top: 10px; }
+
+@media (max-width: 700px) {
+  .settings-sheet section { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 18px; }
+  .settings-row { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .settings-session { margin-top: 16px; padding-top: 16px; }
+}
+@media (max-width: 480px) {
+  .settings-identity { grid-template-columns: 1fr; gap: 8px; }
+  .settings-sheet dd { font-size: 16px; }
+}

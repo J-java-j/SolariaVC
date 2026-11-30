@@ -49,7 +49,7 @@ async function login(page, email, password = fixturePassword) {
 
 async function signOut(page) {
   await page.locator('.portal-user-trigger').click();
-  await button(page, 'Sign out').click();
+  await button(page.locator('#portal-user-panel'), 'Sign out').click();
   await button(page, 'Sign in').waitFor();
 }
 
@@ -154,18 +154,26 @@ test('connected portal in Chrome, including cross-session access changes', { tim
   await reused.close();
   await member.locator('.portal-user-trigger').click();
   await button(member, 'Settings').click();
-  await member.getByLabel('Current password').fill('wrong-current-password');
+  await button(member, 'Change password').click();
+  const identityBefore = await (await member.request.get('http://127.0.0.1:5173/staff/local-api/me')).json();
+  const otherBefore = await provider.auth.getUser('seed-board-admin');
+  await member.getByLabel('Current password', { exact: true }).fill('wrong-current-password');
   const changedPassword = password + 'New';
-  await member.getByLabel('New password').fill(changedPassword);
-  await member.getByLabel('Confirm password').fill(changedPassword + 'x');
+  await member.getByLabel('New password', { exact: true }).fill(changedPassword);
+  await member.getByLabel('Confirm new password', { exact: true }).fill(changedPassword + 'x');
   await button(member, 'Save password').click();
   await member.getByText('Passwords don’t match').waitFor();
-  await member.getByLabel('Confirm password').fill(changedPassword);
+  await member.getByLabel('Confirm new password', { exact: true }).fill(changedPassword);
   await button(member, 'Save password').click();
   await member.getByText(/Current password is incorrect/).waitFor();
-  await member.getByLabel('Current password').fill(password);
+  await member.getByLabel('Current password', { exact: true }).fill(password);
   await button(member, 'Save password').click();
   await member.getByText('Your password has been changed.').waitFor();
+  assert.deepEqual(await (await member.request.get('http://127.0.0.1:5173/staff/local-api/me')).json(), identityBefore);
+  const otherAfter = await provider.auth.getUser('seed-board-admin');
+  assert.equal(otherAfter.tokensValidAfterTime, otherBefore.tokensValidAfterTime);
+  assert.equal(otherAfter.disabled, otherBefore.disabled);
+  assert.deepEqual(otherAfter.customClaims, otherBefore.customClaims);
   await signOut(member);
   await login(member, email, password);
   await member.getByText('Check your email and password.').waitFor();
@@ -243,4 +251,97 @@ test('connected portal in Chrome, including cross-session access changes', { tim
   }
   assert.deepEqual(errors, []);
   t.diagnostic('Mock switcher works separately. Both development queries render the launcher on the local production build.');
+});
+
+test('Settings shows the signed-in identity and role, and the inline editor works with a keyboard', { timeout: 90000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const cases = [
+    ['staff', 'Staff', 'Avery Morgan', 'You can use team tools and view your own account.', 390],
+    ['board-admin', 'Board Admin', 'Riley Chen', 'while the Owner manages Board Admins.', 1360],
+    ['owner', 'Owner', 'Alex Rowan', 'You can manage Staff and Board Admin accounts.', 320],
+  ];
+  for (const [role, label, name, permission, width] of cases) {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(5000);
+    await page.goto(entry + '&section=settings');
+    await login(page, role + '@example.test');
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const profile = page.getByRole('region', { name: 'Profile' });
+      await profile.getByText(name, { exact: true }).waitFor();
+      await profile.getByText(role + '@example.test', { exact: true }).waitFor();
+      assert.equal(await profile.locator('input,button').count(), 0);
+      const access = page.getByRole('region', { name: 'Access' });
+      await access.getByText(label, { exact: true }).waitFor();
+      await access.getByText(permission, { exact: false }).waitFor();
+    }
+    const profileUrl = 'http://127.0.0.1:5173/staff/local-api/me';
+    const original = await (await page.request.get(profileUrl)).json();
+    const rejected = await page.request.patch(profileUrl, {
+      headers: { Origin: 'http://127.0.0.1:5173', 'X-Team-Request':'1' },
+      data: { displayName:'Other identity', role:'owner', active:false },
+    });
+    assert.equal(rejected.status(), 404);
+    assert.deepEqual(await (await page.request.get(profileUrl)).json(), original);
+
+    const open = button(page, 'Change password');
+    for (let i=0; i<20 && !await open.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab');
+    assert.ok(await open.evaluate(el => el === document.activeElement));
+    const start = await page.evaluate(() => scrollY);
+    await page.keyboard.press('Enter');
+    const current = page.getByLabel('Current password', { exact: true });
+    assert.ok(await current.evaluate(el => el === document.activeElement));
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - start) <= 1);
+    await page.keyboard.type('fictional-draft');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Space');
+    assert.equal(await current.getAttribute('type'), 'text');
+    await page.keyboard.press('Space');
+    assert.equal(await current.getAttribute('type'), 'password');
+    const cancel = button(page, 'Cancel');
+    for (let i=0; i<12 && !await cancel.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab');
+    assert.ok(await cancel.evaluate(el => el === document.activeElement));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    for (const el of await page.locator('.account-settings button, .account-settings input').all()) {
+      const bounds = await el.boundingBox();
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+    }
+    await page.keyboard.press('Enter');
+    assert.ok(await open.evaluate(el => el === document.activeElement));
+    assert.ok(Math.abs(await page.evaluate(() => scrollY) - start) <= 1);
+    await page.keyboard.press('Enter');
+    assert.equal(await current.inputValue(), '');
+
+    if (role === 'staff') {
+      await current.fill(fixturePassword);
+      const next = 'Fictional-failed-update!';
+      await page.getByLabel('New password', { exact:true }).fill(next);
+      await page.getByLabel('Confirm new password', { exact:true }).fill(next);
+      let calls = 0;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await page.route('**/accounts:update?*', async route => {
+        calls++;
+        await gate;
+        await route.fulfill({ status:503, contentType:'application/json',
+          headers:{ 'Access-Control-Allow-Origin':'*' }, body:JSON.stringify({error:{message:'UNAVAILABLE'}}) });
+      });
+      const updating = page.waitForRequest(req => req.url().includes('/accounts:update?'));
+      await button(page, 'Save password').click();
+      await updating;
+      assert.ok(await button(page, 'Saving…').isDisabled());
+      await page.getByRole('form', {name:'Change password'}).evaluate(form => form.requestSubmit());
+      release();
+      await page.getByRole('alert').filter({hasText:'Firebase could not complete'}).waitFor();
+      assert.equal(calls, 1);
+      assert.equal(await current.inputValue(), fixturePassword);
+      assert.equal(await page.getByLabel('New password', {exact:true}).inputValue(), next);
+    }
+    await cancel.click();
+    await button(page, 'Sign out').click();
+    await button(page, 'Sign in').waitFor();
+    assert.equal((await page.request.get(profileUrl)).status(), 401);
+    await page.close();
+  }
 });

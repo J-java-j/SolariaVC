@@ -87,8 +87,6 @@
 .portal .portal-signin,.portal-auth-layout .portal-main { display:grid; place-items:center; flex:1; padding:32px 16px; width:100%; max-width:none; }
 .portal-signin-panel { position:relative; overflow:hidden; width:min(100%,428px); padding:30px; box-shadow:0 4px 18px #283b2409; }
 .portal-signin-panel h1 { font-size:36px; }
-.portal-settings-panel { width:min(100%,550px); }
-.portal-settings-panel h2 { font-size:21px; font-weight:600; letter-spacing:-.03em; }
 .portal-loading { text-align:center; font-size:15px; }
 .portal-signin-panel > p { color:var(--muted); margin-top:10px; line-height:1.5; font-size:14px; overflow-wrap:anywhere; }
 .portal-print { position:relative; overflow:hidden; height:88px; margin:-30px -30px 25px; background-color:#204435; background-image:repeating-radial-gradient(ellipse at 75% 180%,transparent 0 13px,#a6c4a244 14px,transparent 15px 22px); border-bottom:1px solid #254735; }
