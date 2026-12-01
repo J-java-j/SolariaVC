@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../../components/ui/Button';
 import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './PortalScreens';
 import type { Account, AccountInput, PreviewView, Role } from './accounts';
-import { ApiError, currentAccount, login, changePassword, request, roster } from './localApi';
+import { ApiError, currentAccount, login, changePassword, request, roster, terminalAdmin } from './localApi';
 import PasswordForm from './PasswordForm';
 
 type Workspace = { user: Account; page: Page; accounts: Account[] };
@@ -223,7 +223,7 @@ function WorkspacePortal() {
       : workspace ? <main id="portal-main" className="container-x portal-main" tabIndex={-1}>
         {message && <p className="portal-inline-notice" role="status">{message}</p>}
         {workspace.page === 'dashboard'
-          ? <Dashboard role={workspace.user.role} onManage={page => navigate(workspace.user.role, page)} />
+          ? <Dashboard role={workspace.user.role} onManage={page => navigate(workspace.user.role, page)} terminalAdmin={terminalAdmin} />
           : workspace.page === 'settings' ? <PasswordForm onChange={async (current, next) => {
               try {
                 const token = await changePassword(workspace.user, current, next);

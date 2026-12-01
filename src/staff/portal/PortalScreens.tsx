@@ -6,6 +6,7 @@ import {
   roleLabels,
   type Account, type AccountInput, type PreviewView, type Role,
 } from './accounts';
+import type { TerminalAdmin, TerminalFigures, TerminalMode } from './localApi';
 import './portal.css';
 
 import destinations from '../../../staff-service/destinations.json';
@@ -85,7 +86,99 @@ function MarketChart() {
   </svg>;
 }
 
-export function Dashboard({ role, onManage }: { role: Role; onManage: (page: Page) => void }) {
+const terminalModes: { id: TerminalMode; label: string; note: string }[] = [
+  { id: 'auto', label: 'Auto', note: 'Panels refresh as often as the plan allows, slowing down only if a daily cap would run out.' },
+  { id: 'fast', label: 'Fast', note: 'Panels refresh at full speed, ignoring the pacing (the plan’s caps still apply).' },
+  { id: 'eco', label: 'Eco', note: 'Panels refresh at least three times slower than usual.' },
+  { id: 'paused', label: 'Paused', note: 'No automatic refreshes. Members can still refresh a panel by hand.' },
+];
+const counted = (value: number | null) => (value ?? 0).toLocaleString();
+
+// The Owner's view of the terminal: who has it open, the day's data use and the refresh mode. The figures come
+// through the portal's own server; while the dashboard is in view they are asked for again every 30 seconds.
+function TerminalPanel({ api }: { api: TerminalAdmin }) {
+  const checked = useContext(CheckedLinks);
+  const [figures, setFigures] = useState<TerminalFigures | null>(null);
+  const [error, setError] = useState('');
+  const [stopped, setStopped] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef(0);
+  useEffect(() => {
+    let live = true, timer = 0;
+    const stop = () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+    async function look() {
+      if (document.hidden) return;
+      const mine = ++latest.current;
+      try {
+        const next = await api.load();
+        if (live && mine === latest.current) { setFigures(next); setError(''); }
+      } catch (err) {
+        if (!live || mine !== latest.current) return;
+        stop();   // no more asking until the Owner says so
+        setStopped(true);
+        // 404: the portal's server has no such address (its hand-off is switched off, or it is an older build).
+        setError((err as { status?: number }).status === 404 ? 'The terminal’s figures aren’t available from the portal right now.'
+          : err instanceof Error ? err.message : 'Could not load the terminal’s figures.');
+      }
+    }
+    setStopped(false);
+    void look();
+    timer = window.setInterval(look, 30_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { live = false; stop(); };
+  }, [api, attempt]);
+
+  async function choose(mode: TerminalMode) {
+    if (changing) return;
+    setChanging(true);
+    setError('');
+    const mine = ++latest.current;
+    try {
+      const next = await api.setMode(mode);
+      if (mine === latest.current) setFigures(next);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Nothing changed.'); }
+    finally { setChanging(false); }
+  }
+
+  const budget = figures?.budget;
+  const watching = figures?.watching ?? 0;
+  return <section className="portal-terminal-admin" aria-labelledby="terminal-admin-heading">
+    <div className="portal-terminal-admin-heading">
+      <h3 id="terminal-admin-heading">{terminal.icon}Solaria Terminal</h3>
+      <a className="portal-text-action" {...shortcut(terminal.links[1].href, checked)}>Open its admin page<Arrow external /></a>
+    </div>
+    {figures && budget ? <div className="portal-terminal-admin-grid">
+      <div>
+        <h4>On the terminal now</h4>
+        {figures.on.length ? <ul className="portal-on">{figures.on.map((person, index) =>
+          <li key={index}><span className="portal-status"><span /></span><span>{person.name || 'A team member'}</span><small>{roleLabels[person.role]}</small></li>)}</ul>
+          : <p className="portal-muted">Nobody has the terminal open.</p>}
+      </div>
+      <div>
+        <h4>Live data</h4>
+        <p>{budget.uncapped ? `${counted(budget.spentToday)} Unusual Whales requests today. The plan has no daily cap.`
+          : `${counted(budget.spentToday)} of ${counted(budget.allowance)} Unusual Whales requests today` + (budget.monthLeft != null ? ` · ${counted(budget.monthLeft)} left this month.` : '.')}</p>
+        <p className="portal-muted">{budget.mode === 'paused' ? 'Automatic refreshes are paused.'
+          : budget.factor == null ? 'Automatic refreshes have stopped: today’s requests are used up.'
+          : budget.factor <= 1.01 ? 'Panels refresh at their normal speed.' : `Panels refresh ${budget.factor}× slower to stay inside the allowance.`}
+          {` ${watching} panel${watching === 1 ? '' : 's'} being watched now.`}</p>
+        {figures.keyError && <p className="form-error" role="alert">Unusual Whales: {figures.keyError}</p>}
+      </div>
+      <div>
+        <h4 id="terminal-mode-heading">Refresh mode</h4>
+        <div className="portal-modes" role="radiogroup" aria-labelledby="terminal-mode-heading">
+          {terminalModes.map(mode => <button key={mode.id} type="button" role="radio" aria-checked={budget.mode === mode.id}
+            disabled={changing} onClick={() => choose(mode.id)}>{mode.label}</button>)}
+        </div>
+        <p className="portal-muted">{terminalModes.find(mode => mode.id === budget.mode)?.note}</p>
+      </div>
+    </div> : !error && <p className="portal-muted" role="status">Loading the terminal’s figures…</p>}
+    {error && <p className="form-error" role="alert">{error}{stopped && <button type="button" className="portal-text-action" onClick={() => { setError(''); setAttempt(count => count + 1); }}>Try again</button>}</p>}
+  </section>;
+}
+
+export function Dashboard({ role, onManage, terminalAdmin }: { role: Role; onManage: (page: Page) => void; terminalAdmin?: TerminalAdmin }) {
   const checked = useContext(CheckedLinks);
   return <>
     <div className="portal-page-intro"><h1>{roleLabels[role]} dashboard</h1></div>
@@ -111,8 +204,9 @@ export function Dashboard({ role, onManage }: { role: Role; onManage: (page: Pag
       <div className="portal-admin-grid">
         <button onClick={() => onManage('staff')}><NavIcon kind="people" /><span>Manage Staff</span><Arrow /></button>
         {role === 'owner' && <button onClick={() => onManage('board-admins')}><NavIcon kind="board" /><span>Manage Board Admins</span><Arrow /></button>}
-        <a {...shortcut(terminal.links[1].href, checked)}>{terminal.icon}<span>Terminal Admin</span><Arrow external /></a>
+        {role === 'owner' && !terminalAdmin && <a {...shortcut(terminal.links[1].href, checked)}>{terminal.icon}<span>Terminal Admin</span><Arrow external /></a>}
       </div>
+      {role === 'owner' && terminalAdmin && <TerminalPanel api={terminalAdmin} />}
     </section>}
     <QuickLinks />
   </>;

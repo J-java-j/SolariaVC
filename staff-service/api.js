@@ -4,6 +4,7 @@ import { invite, outbox } from './invitations.js';
 import { browserSession, destination } from './session.js';
 import { terminalHandoff } from './terminal-handoff.js';
 import { hostedTerminal, sessionDatabase, httpsOrigin } from './hosted-terminal.js';
+import { terminalAdmin, MODES } from './terminal-admin.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -41,6 +42,12 @@ async function readFields(req, creating, provider) {
     if (email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) throw badInput('Enter your email.');
     return { email };
   }
+  if (creating === 'mode') {
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length !== 1 || !MODES.includes(fields.mode)) {
+      throw badInput('Choose auto, fast, eco or paused.');
+    }
+    return { mode: fields.mode };
+  }
   const allowed = creating ? ['displayName', 'email', 'role'] : ['displayName', 'role', 'active'];
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length ||
       Object.keys(fields).some(key => !allowed.includes(key))) throw badInput('Invalid account fields.');
@@ -67,6 +74,9 @@ export function staffServer(provider) {
   const db = provider.app && sessionDatabase(provider.app);
   const hosted = db && hostedTerminal(auth, db, httpsOrigin(process.env.TEAM_TERMINAL_ORIGIN));
   const terminal = hosted || (provider.base && process.env.TEAM_LOCAL_TERMINAL === '1' ? terminalHandoff() : null);
+  // The Owner dashboard's terminal panel: this server asks the terminal for the Owner, as their browser would.
+  const panel = hosted && terminalAdmin({ origin: httpsOrigin(process.env.TEAM_TERMINAL_ORIGIN), portalOrigin: provider.portalOrigin,
+    ticket: cookie => hosted.ticket('terminal-admin', cookie) });
   // This independently running service is the single portal writer. Serialize
   // authorization and mutation together, including competing role/status edits.
   let lastWrite = Promise.resolve();
@@ -186,13 +196,29 @@ export function staffServer(provider) {
         if (Date.now() / 1000 - claims.auth_time > 300) throw unauthorized();
         await currentRole(req);
         if (hosted) await hosted.forget(session.read(req));
+        if (panel) panel.forget(session.read(req));
         res.setHeader('Set-Cookie', hosted ? session.header(await hosted.start(claims)) : await session.issue(token));
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); return;
       }
       if (path === '/session' && req.method === 'DELETE') {
         await terminal?.forget(session.read(req));
+        if (panel) panel.forget(session.read(req));
         res.setHeader('Set-Cookie', session.clear);
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); return;
+      }
+      const figures = /^\/terminal-admin(\/mode)?$/.exec(path);
+      if (figures && panel && process.env.TEAM_TERMINAL_HANDOFF !== 'off') {
+        const change = Boolean(figures[1]);
+        if (req.method !== (change ? 'POST' : 'GET')) throw new HttpError(405, 'Method not allowed.');
+        // From the portal's own page and with its session cookie only: a ticket is bound to that session, and a
+        // request that brings a token instead skips the same-origin check above.
+        if (change && !session.sameOrigin(req)) throw forbidden();
+        const cookie = session.read(req);
+        if ((await currentRole(req, false, true, cookie, change)).role !== 'owner') throw forbidden();
+        const { mode } = change ? await readFields(req, 'mode', provider) : {};
+        body = change ? await panel.mode(cookie, mode) : await panel.state(cookie);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(body)); return;
       }
       let actor;
       if (launch || guard || inbox) {

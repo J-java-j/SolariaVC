@@ -76,6 +76,21 @@ export async function currentAccount(token?: string) {
   return toAccount(profile);
 }
 
+// The terminal's admin figures, for the Owner's dashboard. The portal's server asks the terminal for them
+// (staff-service/terminal-admin.js); this page never talks to the terminal itself.
+export type TerminalMode = 'auto' | 'fast' | 'eco' | 'paused';
+export type TerminalFigures = {
+  on: { name: string; role: Role }[];
+  budget: { spentToday: number | null; allowance: number | null; uncapped: boolean; monthLeft: number | null; mode: TerminalMode | null; factor: number | null };
+  watching: number;
+  keyError: string | null;
+};
+export type TerminalAdmin = { load: () => Promise<TerminalFigures>; setMode: (mode: TerminalMode) => Promise<TerminalFigures> };
+export const terminalAdmin: TerminalAdmin = {
+  load: () => request<TerminalFigures>('/terminal-admin'),
+  setMode: mode => request<TerminalFigures>('/terminal-admin/mode', 'POST', { mode }),
+};
+
 export async function roster() {
   const { accounts } = await request<{ accounts: Profile[] }>('/accounts');
   return accounts.map(toAccount);

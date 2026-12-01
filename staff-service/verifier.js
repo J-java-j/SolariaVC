@@ -3,6 +3,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { OAuth2Client } from 'google-auth-library';
 import { hostedTerminal, httpsOrigin, sessionDatabase } from './hosted-terminal.js';
+import { identityHeaders } from './identity.js';
 
 // Run as a separate, IAM-private Cloud Run service. Neither browser cookies nor
 // Firebase bearer tokens authorize a request to this listener.
@@ -31,8 +32,8 @@ createServer(async (req, res) => {
       const grant = await bridge.exchange(req.headers['x-terminal-ticket']);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(grant));
     } else {
-      await bridge.check(req.headers['x-terminal-session'], guard[1]);
-      res.writeHead(204).end();
+      const who = await bridge.check(req.headers['x-terminal-session'], guard[1]);
+      res.writeHead(204, identityHeaders(who, process.env.TEAM_TERMINAL_IDENTITY)).end();
     }
   } catch (err) {
     const status = err.code === 'auth/user-not-found' ? 401 : err.status;

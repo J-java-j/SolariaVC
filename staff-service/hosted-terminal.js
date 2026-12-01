@@ -39,6 +39,12 @@ export function hostedTerminal(auth, db, origin) {
     if (Date.parse(account.tokensValidAfterTime) > parent.authTime * 1000) throw denied();
     return account;
   }
+  // A one-time ticket for this portal session to enter the terminal: good for 30 seconds, spent on first use.
+  async function grant(id, cookie) {
+    const ticket = secret();
+    await tickets.doc(key(ticket)).create({ parent: key(cookie), id, expires: new Date(Date.now() + 30_000) });
+    return ticket;
+  }
   return {
     async start(claims) {
       const cookie = secret();
@@ -64,10 +70,10 @@ export function hostedTerminal(auth, db, origin) {
     },
     async launch(res, id, cookie, authorize) {
       await authorize();
-      const ticket = secret();
-      await tickets.doc(key(ticket)).create({ parent: key(cookie), id, expires: new Date(Date.now() + 30_000) });
-      postTicket(res, origin, ticket);
+      postTicket(res, origin, await grant(id, cookie));
     },
+    // The same ticket for the portal's own server to hand over (terminal-admin.js), once it has authorized the person.
+    ticket: grant,
     async exchange(ticket) {
       if (!valid(ticket)) throw denied();
       const ref = tickets.doc(key(ticket));
@@ -91,6 +97,8 @@ export function hostedTerminal(auth, db, origin) {
       const account = await user((await parents.doc(linked.parent).get()).data());
       const allowed = destination(id, false).roles;
       if (allowed && !allowed.includes(account.customClaims.role)) throw denied(403);
+      // Who passed, for the verifier to tell the Terminal (identity.js) when that is switched on.
+      return { uid: account.uid, role: account.customClaims.role, name: account.displayName };
     },
   };
 }
