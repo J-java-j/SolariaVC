@@ -35,10 +35,9 @@ for (const pending of [true, false]) {
         await link(page, 'Forgot password?').click();
         await page.getByLabel('Email', { exact: true }).fill(email);
         await button(page, 'Send reset email').click();
-        await page.getByRole('status').filter({ hasText: 'If your account is eligible' }).waitFor();
+        await page.getByRole('heading', { name: 'Check your email', exact: true }).waitFor();
       }
       if (manual) {
-        await link(page, 'Enter code from email').click();
         const field = page.getByLabel('Code from your email');
         await field.waitFor();
         const response = await fetch(provider.base + '/emulator/v1/projects/' + provider.projectId + '/oobCodes');
@@ -47,8 +46,9 @@ for (const pending of [true, false]) {
         assert.ok(item, 'the demo emulator recorded a message');
         await field.fill('fictional-bad-paste');
         await button(page, 'Continue').click();
-        await link(page, 'Enter another code').click();
+        await link(page, 'Re-enter code').click();
         assert.equal(await field.inputValue(), '');
+        assert.ok(await field.evaluate(input => input === document.activeElement));
         await field.fill(item.oobCode);
         await button(page, 'Continue').click();
       } else {
@@ -61,10 +61,11 @@ for (const pending of [true, false]) {
         await mailbox.close();
         await page.goto(href);
       }
+      await page.getByRole('heading', { name: pending ? 'Set your password' : 'Reset your password', exact: true }).waitFor();
       await page.getByLabel('New password', { exact:true }).fill(password);
       await page.getByLabel('Confirm password', { exact:true }).fill(password);
       await button(page, 'Set password').click();
-      await page.getByText('Your password is ready', { exact:true }).waitFor();
+      await page.getByText(pending ? 'Your password is ready' : 'Password updated', { exact:true }).waitFor();
       const unchanged = await provider.auth.getUser(user.uid);
       assert.equal(unchanged.customClaims.role, role);
       assert.equal(unchanged.disabled, false);
@@ -160,12 +161,12 @@ test('signed-out pages support bookmarks, keyboard navigation, mobile and expire
   await page.goto(base + '?code=1&launch=terminal-admin');
   await page.getByLabel('Code from your email').fill('invalid-local-test-code');
   await button(page,'Continue').click();
-  await page.getByRole('alert').filter({hasText:/expired or has already been used/}).waitFor();
+  await page.getByRole('alert').filter({hasText:'Check that you pasted the full code. If it expired, request a new one. If you already set your password, sign in.'}).waitFor();
   const popup = page.waitForEvent('popup');
-  await link(page, 'Request a new email').click();
+  await link(page, 'Request a new code').click();
   const replacement = await popup;
-  await replacement.getByRole('heading',{name:'Reset your password'}).waitFor();
-  assert.equal(replacement.url(), base + '?recover=1&launch=terminal-admin');
+  await replacement.getByRole('heading',{name:'Request a new code'}).waitFor();
+  assert.equal(replacement.url(), base + '?recover=code&launch=terminal-admin');
   assert.ok(await page.getByRole('alert').isVisible());
   await link(page, 'Back to sign in').focus();
   await page.keyboard.press('Enter');

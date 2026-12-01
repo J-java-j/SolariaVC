@@ -729,7 +729,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (host.endsWith('.run.app')) res.setHeader('X-Robots-Tag', 'noindex');
     if (staffApi) {
-      const api = /^\/staff\/local-api\/(recovery|session|me|accounts(?:\/[A-Za-z0-9_-]+(?:\/invite)?)?)$/.exec(pathname);
+      const api = /^\/staff\/local-api\/(recovery|code|session|me|accounts(?:\/[A-Za-z0-9_-]+(?:\/invite)?)?)$/.exec(pathname);
       if (api || /^\/staff\/launch\/[A-Za-z0-9-]+$/.test(pathname)) {
         if (api) req.url = '/' + api[1];
         staffApi.emit('request', req, res);

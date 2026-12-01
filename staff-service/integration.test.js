@@ -227,6 +227,33 @@ test('each account change is logged with who made it and what changed', async t 
   assert.deepEqual([deactivated.before, deactivated.after], [{ active: true }, { active: false }]);
 });
 
+test('a working emailed code reveals only whether it activates an account or resets its password', async t => {
+  const origin = { Origin: provider.portalOrigin, 'X-Team-Request': '1', 'Content-Type': 'application/json' };
+  const check = (body, headers = origin) => fetch(base + '/code', { method: 'POST', headers, body: JSON.stringify(body) })
+    .then(async response => ({ status: response.status, data: await response.json() }));
+  const email = 'purpose-' + Date.now() + '@example.test';
+  const user = await provider.auth.createUser({ email });
+  t.after(() => provider.auth.deleteUser(user.uid));
+  const issue = async () => new URL(await provider.auth.generatePasswordResetLink(email)).searchParams.get('oobCode');
+  const [first, later] = [await issue(), await issue()];
+  const redeem = code => fetch(provider.identity + '/accounts:resetPassword?key=local-demo', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ oobCode: code, newPassword: fixturePassword }) });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await check({ code: first }), { status: 200, data: { purpose: 'activation' } });
+  assert.equal((await redeem(first)).ok, true, 'checking did not use the code');
+  // The account decides: an earlier invitation's spare code is a reset once the account is active.
+  assert.deepEqual(await check({ code: later }), { status: 200, data: { purpose: 'reset' } });
+  for (const code of [first, later.slice(0, 30)]) {
+    assert.deepEqual(await check({ code }), { status: 400, data: { error: 'This code can’t be used.' } });
+  }
+  for (const body of [{}, { code: 'short' }, { code: later, email }, { code: later, purpose: 'activation' }]) {
+    assert.deepEqual(await check(body), { status: 400, data: { error: 'Enter your code.' } });
+  }
+  for (const headers of [{ ...origin, Origin: 'https://other.example.test' }, { ...origin, 'X-Team-Request': '0' }]) {
+    assert.equal((await check({ code: later }, headers)).status, 403);
+  }
+  assert.deepEqual((await provider.auth.getUser(user.uid)).customClaims ?? {}, {}, 'a code check grants nothing');
+});
+
 test('invalid edits cannot change identity or partially update the account', async () => {
   for (const fields of [{ active: 'false' }, { uid: 'replaced' }, { displayName: ' ', active: false }, { role: 'owner' }]) {
     assert.ok((await api('PATCH', '/accounts/seed-staff', sessions.owner, fields)).status >= 400);

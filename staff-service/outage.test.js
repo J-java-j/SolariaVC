@@ -62,6 +62,10 @@ test('a Firestore outage fails closed without terminating the website or leaking
   const healthy = await fetch(base + '/staff/local-api/me', { headers });
   assert.equal(healthy.status, 200);
   assert.equal((await healthy.json()).uid, 'fictional-staff');
+  // The hosted website has its own list of staff API routes. A code check from another site reaches the API and is refused.
+  const codeCheck = await fetch(base + '/staff/local-api/code', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://other.example.test' }, body: '{}' });
+  assert.deepEqual([codeCheck.status, await codeCheck.json()], [403, { error: 'Access denied.' }]);
   assert.doesNotMatch(log(), /fictional-private-dependency-detail|x{43}/);
 });
 

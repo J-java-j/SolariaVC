@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '../../components/ui/Button';
+import { CodeEntryPage, forgetEmail, RequestCodePage } from './EmailCodePages';
 import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './PortalScreens';
 import type { Account, AccountInput, PreviewView, Role } from './accounts';
 import { ApiError, currentAccount, login, changePassword, request, roster } from './localApi';
@@ -33,7 +34,7 @@ export default function ConnectedPortal() {
     return () => window.removeEventListener('hashchange', changed);
   }, []);
   const params = new URLSearchParams(location.search);
-  const resetting = params.get('purpose') === 'reset';
+  const recover = params.get('recover');
   if (code !== null) {
     const finish = async () => {
       await request('/session', 'DELETE');
@@ -41,59 +42,20 @@ export default function ConnectedPortal() {
       setCode(null);
     };
     return <PortalFrame connected view="signin" page="dashboard" navigate={finish}>
-      <main id="portal-main" className="container-x portal-main"><PasswordForm key={code} code={code} resetting={resetting} onSignIn={finish} /></main>
+      <main id="portal-main" className="container-x portal-main"><PasswordForm key={code} code={code} onSignIn={finish} /></main>
     </PortalFrame>;
   }
-  if (params.get('code') === '1' || params.get('recover') === '1') {
+  // recover=1 is "Forgot password?" and older emails; recover=code replaces a code that didn't work.
+  if (params.get('code') === '1' || recover === '1' || recover === 'code') {
     return <PortalFrame connected view="signin" page="dashboard" navigate={() => location.assign(authPath('signin'))}>
       <main id="portal-main" className="container-x portal-main"><section className="portal-signin-panel">
         <div className="portal-print" aria-hidden="true"><span /></div>
-        {params.get('code') === '1' ? <CodeEntryPage resetting={resetting} /> : <ResetPage />}
+        {params.get('code') === '1' ? <CodeEntryPage /> : <RequestCodePage replacing={recover === 'code'} />}
         <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
       </section></main>
     </PortalFrame>;
   }
   return <WorkspacePortal />;
-}
-
-function CodeEntryPage({ resetting }: { resetting: boolean }) {
-  return <><h1>Enter your code</h1>
-    <form onSubmit={event => {
-      event.preventDefault();
-      const code = String(new FormData(event.currentTarget).get('code')).trim();
-      const link = new URL(authPath('signin'), location.origin);
-      if (resetting) link.searchParams.set('purpose', 'reset');
-      link.hash = new URLSearchParams({ invite: code }).toString();
-      location.assign(link.href);
-    }}>
-      <label className="field-label">Code from your email<input className="field" name="code" type="password"
-        autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required pattern="[A-Za-z0-9_\-]{16,2048}" maxLength={2048} /></label>
-      <Button type="submit">Continue</Button>
-    </form>
-  </>;
-}
-
-function ResetPage() {
-  const [status, setStatus] = useState<'ready' | 'sending' | 'sent' | 'error'>('ready');
-  return <><h1>Reset your password</h1>
-    {status === 'sent' ? <p role="status">If your account is eligible, check your email. Open the link or enter the code to set your password.</p> :
-      <form onSubmit={async event => {
-        event.preventDefault();
-        if (status === 'sending') return;
-        const email = String(new FormData(event.currentTarget).get('email') || '').trim();
-        const launch = new URLSearchParams(location.search).get('launch');
-        setStatus('sending');
-        try {
-          await request('/recovery', 'POST', { email, ...(launch === 'terminal' || launch === 'terminal-admin' ? { launch } : {}) });
-          setStatus('sent');
-        } catch { setStatus('error'); }
-      }}>
-        <label className="field-label">Email<input className="field" type="email" name="email" required autoComplete="email" maxLength={254} /></label>
-        {status === 'error' && <p className="form-error" role="alert">Could not send the request. Please try again in a few minutes.</p>}
-        <Button type="submit" disabled={status === 'sending'}>{status === 'sending' ? 'Sending…' : 'Send reset email'}</Button>
-      </form>}
-    <a className="portal-text-action portal-auth-link" href={authPath('code')}>Enter code from email</a>
-  </>;
 }
 
 function WorkspacePortal() {
@@ -179,6 +141,7 @@ function WorkspacePortal() {
 
   useEffect(() => {
     sessionStorage.removeItem('solaria.staff.local.idToken'); // Discard pre-cookie sessions.
+    forgetEmail();
     void refresh();
     const visible = () => { if (!document.hidden) void refresh(); };
     window.addEventListener('popstate', refresh);

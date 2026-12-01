@@ -62,7 +62,7 @@ test('password recovery reaches the local API through the development server', a
   // An address with no account: the API answers 202 without sending anything or saying whether it exists.
   await page.getByLabel('Email', { exact: true }).fill('nobody-' + randomUUID() + '@example.test');
   await button(page, 'Send reset email').click();
-  await page.getByRole('status').filter({ hasText: 'If your account is eligible, check your email' }).waitFor({ timeout: 10000 });
+  await page.getByRole('status').filter({ hasText: 'If this address is eligible, you’ll receive an email shortly.' }).waitFor({ timeout: 10000 });
   assert.equal(await page.getByText('Could not send the request.').count(), 0);
 });
 
@@ -143,14 +143,14 @@ test('connected portal in Chrome, including cross-session access changes', { tim
   await roleTag(member, 'Staff');
   const reused = await session();
   await reused.goto(invite);
-  await reused.getByText('Try pasting the full code again. If it has expired or has already been used, request a new email.').waitFor();
-  await reused.getByRole('link', { name: 'Request a new email' }).waitFor();
+  await reused.getByText('Check that you pasted the full code. If it expired, request a new one. If you already set your password, sign in.').waitFor();
+  await reused.getByRole('link', { name: 'Request a new code' }).waitFor();
   // The emulator does not age its action codes. Exercise Firebase's expiry
   // response explicitly in addition to the real consumed-code check above.
   await reused.route('**/accounts:resetPassword?*', r => r.fulfill({ status: 400, contentType: 'application/json',
     headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error: { message: 'EXPIRED_OOB_CODE' } }) }));
   await reused.reload();
-  await reused.getByText('Try pasting the full code again. If it has expired or has already been used, request a new email.').waitFor();
+  await reused.getByText('Check that you pasted the full code. If it expired, request a new one. If you already set your password, sign in.').waitFor();
   await reused.close();
   await member.locator('.portal-user-trigger').click();
   await button(member, 'Settings').click();

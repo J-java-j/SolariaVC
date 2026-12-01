@@ -27,7 +27,7 @@ async function firebase(action: string, fields: object) {
   const result = await response.json();
   if (!response.ok) {
     const code = result.error?.message?.split(' ')[0];
-    if (['INVALID_OOB_CODE', 'EXPIRED_OOB_CODE'].includes(code)) throw new UnusableCodeError('Try pasting the full code again. If it has expired or has already been used, request a new email.');
+    if (['INVALID_OOB_CODE', 'EXPIRED_OOB_CODE'].includes(code)) throw new UnusableCodeError('Check that you pasted the full code. If it expired, request a new one. If you already set your password, sign in.');
     if (['EMAIL_NOT_FOUND', 'INVALID_PASSWORD', 'INVALID_LOGIN_CREDENTIALS'].includes(code)) throw new ApiError(401, 'Check your email and password.');
     if (code === 'USER_DISABLED') throw new Error('This account is inactive. Contact your administrator.');
     if (code === 'WEAK_PASSWORD' || code === 'PASSWORD_DOES_NOT_MEET_REQUIREMENTS') throw new PasswordFieldError('next', 'Choose a stronger password and try again.');
@@ -39,6 +39,16 @@ async function firebase(action: string, fields: object) {
 export async function invitation(code: string, newPassword?: string): Promise<string> {
   const result = await firebase('resetPassword', { oobCode: code, newPassword });
   return result.email;
+}
+
+export type Purpose = 'activation' | 'reset';
+
+// What the server found the code is for. This only chooses wording: when the server cannot say, or
+// takes too long, the person can still choose a password.
+export async function codePurpose(code: string): Promise<Purpose | null> {
+  const answer = request<{ purpose?: unknown }>('/code', 'POST', { code }).then(
+    ({ purpose }) => purpose === 'activation' || purpose === 'reset' ? purpose : null, () => null);
+  return Promise.race([answer, new Promise<null>(resolve => setTimeout(resolve, 6000, null))]);
 }
 
 export async function login(email: string, password: string): Promise<string> {

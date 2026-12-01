@@ -17,17 +17,18 @@ async function main() {
       }));
     }
     await page.goto(origin + '/staff#invite=expired-recovery-smoke');
-    await page.getByRole('alert').filter({hasText: /expired or has already been used/i}).waitFor();
-    const link = page.getByRole('link', {name:'Request a new email'});
+    await page.getByRole('alert').filter({hasText: 'If it expired, request a new one.'}).waitFor();
+    const link = page.getByRole('link', {name:'Request a new code'});
     assert.equal(await link.getAttribute('target'), '_blank');
     const tab = page.waitForEvent('popup');
     await link.click();
     const recovery = await tab;
-    await recovery.waitForURL(origin + '/staff?recover=1');
-    await recovery.getByRole('heading', {name:'Reset your password'}).waitFor();
+    await recovery.waitForURL(origin + '/staff?recover=code');
+    await recovery.getByRole('heading', {name:'Request a new code'}).waitFor();
     await page.getByRole('heading', {name:'This code can’t be used'}).waitFor();
     console.log('PASS expired/invalid invitation opens recovery in a separate tab');
-    await recovery.getByRole('link', {name:'Enter code from email'}).click();
+    // Opening the form sends nothing, and this check never submits it.
+    await recovery.goto(origin + '/staff?code=1');
     await recovery.getByLabel('Code from your email').fill('invalid-private-code-example');
     await recovery.getByRole('button', {name:'Continue'}).click();
     await recovery.getByRole('heading', {name:'This code can’t be used'}).waitFor();

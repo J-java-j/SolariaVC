@@ -49,6 +49,7 @@ Sign in directly with the provider. Send its ID token as `Authorization: Bearer 
 | `GET /me` | Own UID, email, display name, role and active status |
 | `GET /accounts` | Accounts the signed-in administrator can manage, including inactive accounts |
 | `POST /accounts` | Accepts `email`, `displayName` and `role`. Creates an account and a password-setup invitation in the emulator outbox. Returns the account with status 201. |
+| `POST /code` | Signed out. Accepts an emailed `code` and returns only `activation` or `reset` as its `purpose`, from whether the account it belongs to has a password yet. Does not use the code. Returns 400 for one that can't be used. |
 | `PATCH /accounts/{uid}` | Accepts one or more of `displayName`, `active` and `role`. The Owner can switch between Staff and Board Admin. The UID and sign-in email are stable through these edits. |
 
 The management API accepts fictional addresses ending in `@example.test`. Account creation takes no password. The invited person chooses one at the emulator's single-use password-reset link. Only the local seed command provisions the Owner. Portal writes are serialized in the single API process so each queued edit rechecks the actor and target before writing.

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { profile, provision, roles } from './provider.js';
-import { invite, outbox } from './invitations.js';
+import { codePurpose, invite, outbox } from './invitations.js';
 import { browserSession, destination } from './session.js';
 import { terminalHandoff } from './terminal-handoff.js';
 import { hostedTerminal, sessionDatabase, httpsOrigin } from './hosted-terminal.js';
@@ -57,6 +57,10 @@ async function readFields(req, creating, provider) {
     if (email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) throw badInput('Enter your email.');
     if (fields.launch !== undefined && !['terminal', 'terminal-admin'].includes(fields.launch)) throw badInput('Unknown Terminal entry.');
     return { email, launch: fields.launch };
+  }
+  if (creating === 'code') {
+    if (!fields || Object.keys(fields).length !== 1 || typeof fields.code !== 'string' || !/^[A-Za-z0-9_-]{16,2048}$/.test(fields.code)) throw badInput('Enter your code.');
+    return fields;
   }
   const allowed = creating ? ['displayName', 'email', 'role'] : ['displayName', 'role', 'active'];
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length ||
@@ -201,6 +205,16 @@ export function staffServer(provider) {
           }
         }
         res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
+        return;
+      }
+      if (path === '/code' && req.method === 'POST') {
+        // Signed out: only someone holding a working emailed code learns anything, and only whether it
+        // activates the account or resets its password. This picks page wording and grants nothing.
+        if (!session.sameOrigin(req)) throw forbidden();
+        const { code } = await readFields(req, 'code', provider);
+        const purpose = await codePurpose(provider, code);
+        if (!purpose) throw badInput('This code can’t be used.');
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ purpose }));
         return;
       }
       if (!hosted && terminal && path === '/internal/terminal/exchange' && req.method === 'POST') {
