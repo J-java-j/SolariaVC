@@ -33,7 +33,7 @@ COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY staff-service/package*.json ./staff-service/
 RUN npm ci --prefix staff-service --omit=dev && npm cache clean --force
-COPY staff-service/owner-setup.js staff-service/api.js staff-service/provider.js staff-service/invitations.js staff-service/session.js staff-service/terminal-handoff.js staff-service/hosted-terminal.js staff-service/terminal-admin.js staff-service/identity.js staff-service/verifier.js staff-service/destinations.json ./staff-service/
+COPY staff-service/owner-setup.js staff-service/api.js staff-service/provider.js staff-service/invitations.js staff-service/session.js staff-service/terminal-handoff.js staff-service/hosted-terminal.js staff-service/terminal-admin.js staff-service/join.js staff-service/identity.js staff-service/verifier.js staff-service/destinations.json ./staff-service/
 ARG VITE_TEAM_PORTAL_ENABLED=false
 ARG VITE_TEAM_FIREBASE_API_KEY
 ENV TEAM_BROWSER_API_KEY=$VITE_TEAM_FIREBASE_API_KEY

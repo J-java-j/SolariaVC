@@ -6,7 +6,7 @@ import {
   roleLabels,
   type Account, type AccountInput, type PreviewView, type Role,
 } from './accounts';
-import type { TerminalAdmin, TerminalFigures, TerminalMode } from './localApi';
+import type { JoinDesk, JoinRequest, JoinState, TerminalAdmin, TerminalFigures, TerminalMode } from './localApi';
 import './portal.css';
 
 import destinations from '../../../staff-service/destinations.json';
@@ -178,8 +178,105 @@ function TerminalPanel({ api }: { api: TerminalAdmin }) {
   </section>;
 }
 
-export function Dashboard({ role, onManage, terminalAdmin }: { role: Role; onManage: (page: Page) => void; terminalAdmin?: TerminalAdmin }) {
+const asked = (ms: number) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// The Owner's sign-up link and the people waiting on it (staff-service/join.js), at the top of Manage Staff. The link
+// makes no account: each person who asks waits here until the Owner approves, which adds them as "Add staff" does.
+function JoinBox({ api, onApproved }: { api: JoinDesk; onApproved?: () => void | Promise<void> }) {
+  const [state, setState] = useState<JoinState | null>(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');             // what is being done: 'link', or a waiting person's id
+  const [sure, setSure] = useState(false);          // "New link" pressed once: the next press replaces the link
+  const [copied, setCopied] = useState(false);
+  const [roles, setRoles] = useState<Record<string, 'staff' | 'board-admin'>>({});
+  const [absent, setAbsent] = useState(false);     // this server has no sign-up link at all (it answers 404): show nothing
+  useEffect(() => {
+    let live = true;
+    api.load().then(next => { if (live) setState(next); }, err => {
+      if (!live) return;
+      if ((err as { status?: number }).status === 404) setAbsent(true);
+      else setError(err instanceof Error ? err.message : 'Could not load the sign-up link.');
+    });
+    return () => { live = false; };
+  }, [api]);
+
+  async function act(what: string, work: () => Promise<Partial<JoinState>>, done: string) {
+    if (busy) return;
+    setBusy(what);
+    setError('');
+    setNote('');
+    try {
+      const next = await work();
+      setState(current => current ? { ...current, ...next } : current);
+      setNote(done);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Nothing changed.');
+      // the list may have moved under this tab (answered in another one, or the account was made with its email
+      // still to send): show it as the server has it now
+      api.load().then(setState, () => {});
+      if (what !== 'link') void onApproved?.();
+    } finally {
+      setBusy('');
+      setSure(false);
+    }
+  }
+  const approve = (person: JoinRequest) => act(person.id, async () => {
+    const next = await api.approve(person.id, roles[person.id] ?? 'staff');
+    await onApproved?.();
+    return next;
+  }, `${person.displayName} approved. The invitation went to ${person.email}.`);
+  async function copy(url: string) {
+    try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(() => setCopied(false), 2000); }
+    catch { setNote('Select the link and copy it.'); }
+  }
+
+  if (absent) return null;
+  return <section className="portal-join" aria-labelledby="join-heading">
+    <div className="portal-join-heading"><h2 id="join-heading">Sign-up link</h2>
+      {state?.active && <div className="portal-join-actions">
+        <button type="button" className="portal-text-action" disabled={Boolean(busy)}
+          onClick={() => sure ? act('link', api.renew, 'New link made. The old one no longer works.') : setSure(true)}>{sure ? 'Replace it: the old link stops working' : 'New link'}</button>
+        <button type="button" className="portal-text-action" disabled={Boolean(busy)} onClick={() => act('link', api.off, 'The sign-up link is off.')}>Turn off</button>
+      </div>}
+    </div>
+    {!state ? (!error && <p className="portal-muted" role="status">Loading the sign-up link…</p>)
+      : state.active && state.url ? <>
+        <p className="portal-muted">Send this link to the people you want on the team. They ask for access with their name and email. Nobody gets in until you approve them here.</p>
+        <div className="portal-join-link"><input className="field" readOnly value={state.url} aria-label="Sign-up link" onFocus={event => event.currentTarget.select()} />
+          <Button size="sm" onClick={() => copy(state.url!)}>{copied ? 'Copied' : 'Copy link'}</Button></div>
+      </> : <div className="portal-join-link"><p className="portal-muted">No sign-up link is active. With one, people ask to join and you approve each of them here.</p>
+        <Button size="sm" disabled={Boolean(busy)} onClick={() => act('link', api.renew, 'Sign-up link made.')}>Create a sign-up link</Button></div>}
+    {state && <>
+      <h3>Waiting for your approval{state.waiting.length ? ` (${state.waiting.length})` : ''}</h3>
+      {state.waiting.length ? <ul className="portal-join-waiting">{state.waiting.map(person => <li key={person.id}>
+        <span className="portal-join-who"><b>{person.displayName}</b><small>{person.email} · asked {asked(person.requestedAt)}</small></span>
+        <span className="portal-join-answer">
+          <label className="sr-only" htmlFor={'join-role-' + person.id}>Add {person.displayName} as</label>
+          <select id={'join-role-' + person.id} value={roles[person.id] ?? 'staff'} disabled={Boolean(busy)}
+            onChange={event => setRoles({ ...roles, [person.id]: event.target.value as 'staff' | 'board-admin' })}>
+            <option value="staff">Staff</option><option value="board-admin">Board Admin</option></select>
+          <Button size="sm" disabled={Boolean(busy)} onClick={() => approve(person)}>{busy === person.id ? 'Working…' : 'Approve'}</Button>
+          <button type="button" className="portal-text-action" disabled={Boolean(busy)}
+            onClick={() => act(person.id, () => api.decline(person.id), `Declined ${person.email}.`)}>Decline</button>
+        </span></li>)}</ul>
+        : <p className="portal-muted">Nobody is waiting.</p>}
+    </>}
+    {note && <p className="portal-join-note" role="status">{note}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>;
+}
+
+export function Dashboard({ role, onManage, terminalAdmin, join }: { role: Role; onManage: (page: Page) => void; terminalAdmin?: TerminalAdmin; join?: JoinDesk }) {
   const checked = useContext(CheckedLinks);
+  // how many people are waiting on the Owner's sign-up list: asked once when the dashboard opens, shown on Manage Staff
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    if (role !== 'owner' || !join) return;
+    let live = true;
+    join.load().then(next => { if (live) setWaiting(next.waiting.length); }, () => {});
+    return () => { live = false; };
+  }, [role, join]);
   return <>
     <div className="portal-page-intro"><h1>{roleLabels[role]} dashboard</h1></div>
     <section className="portal-terminal" aria-labelledby="terminal-heading">
@@ -202,7 +299,7 @@ export function Dashboard({ role, onManage, terminalAdmin }: { role: Role; onMan
     {role !== 'staff' && <section className="portal-admin" aria-labelledby="admin-heading">
       <h2 id="admin-heading">Administration</h2>
       <div className="portal-admin-grid">
-        <button onClick={() => onManage('staff')}><NavIcon kind="people" /><span>Manage Staff</span><Arrow /></button>
+        <button onClick={() => onManage('staff')}><NavIcon kind="people" /><span>Manage Staff</span>{waiting > 0 && <small className="portal-waiting">{waiting} waiting</small>}<Arrow /></button>
         {role === 'owner' && <button onClick={() => onManage('board-admins')}><NavIcon kind="board" /><span>Manage Board Admins</span><Arrow /></button>}
         {role === 'owner' && !terminalAdmin && <a {...shortcut(terminal.links[1].href, checked)}>{terminal.icon}<span>Terminal Admin</span><Arrow external /></a>}
       </div>
@@ -316,11 +413,12 @@ function AccountEditor({ account, defaultRole, actor, onSave, onClose, fallbackF
   </Modal>;
 }
 
-export function AccountManagement({ role, group, accounts, onSave, onStatus, onResend, connected = false }: {
+export function AccountManagement({ role, group, accounts, onSave, onStatus, onResend, connected = false, join, onJoined }: {
   role: Role; group: 'staff' | 'board-admin'; accounts: Account[];
   onSave: (input: AccountInput, id?: string) => void | Promise<void>;
   onResend?: (id: string) => Promise<void>;
   onStatus: (account: Account) => void | Promise<void>; connected?: boolean;
+  join?: JoinDesk; onJoined?: () => void | Promise<void>;
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -370,6 +468,7 @@ export function AccountManagement({ role, group, accounts, onSave, onStatus, onR
     <div className="portal-page-intro portal-manage-title"><h1>{title}</h1>
       <Button onClick={() => openEditor('new')}><span aria-hidden>＋</span>{group === 'staff' ? 'Add staff' : 'Add board admin'}</Button>
     </div>
+    {join && role === 'owner' && group === 'staff' && <JoinBox api={join} onApproved={onJoined} />}
     <section className="portal-roster" aria-label={title}>
       <div className="portal-roster-toolbar">
         <div className="portal-roster-filters"><label className="sr-only" htmlFor="account-search">{connected ? "Search accounts" : "Search sample accounts"}</label><input type="search" id="account-search" placeholder="Search accounts" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -434,6 +533,13 @@ export function PortalFrame({ view, page, name, navigate, children, previewContr
 }) {
   const [userMenu, setUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  // the site was updated under this open tab (localApi, noteBuild): offer a reload; nothing reloads by itself
+  const [updated, setUpdated] = useState(() => typeof window !== 'undefined' && Boolean((window as { solariaPortalStale?: boolean }).solariaPortalStale));
+  useEffect(() => {
+    const seen = () => setUpdated(true);
+    window.addEventListener('solaria-portal-updated', seen);
+    return () => window.removeEventListener('solaria-portal-updated', seen);
+  }, []);
   useEffect(() => {
     if (!userMenu) return;
     const close = (event: PointerEvent) => { if (!userMenuRef.current?.contains(event.target as Node)) setUserMenu(false); };
@@ -455,6 +561,7 @@ export function PortalFrame({ view, page, name, navigate, children, previewContr
   const checked = connected && signedInPreview;
   return <CheckedLinks.Provider value={checked}><div className="portal theme-light">
     <a className="portal-skip" href="#portal-main">Skip to content</a>
+    {updated && <p className="portal-update" role="status">The portal was updated. <button type="button" onClick={() => location.reload()}>Reload</button> to get the new version.</p>}
     {previewControls && <div className="portal-preview-bar"><span>Sample accounts</span>{previewControls}</div>}
     <div className={signedInPreview ? 'portal-layout' : 'portal-auth-layout'}>
       <header className="portal-header">

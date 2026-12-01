@@ -250,3 +250,32 @@
   .portal-nav button { white-space:nowrap; padding-inline:10px; }
   .portal-nav svg { display:none; }
 }
+
+/* The sign-up link in Manage Staff (the Owner's), the count of people waiting on the dashboard, and the notice that the
+   page files changed under an open tab. */
+.portal-update { margin:0; padding:8px 16px; background:#f5f8ef; border-bottom:1px solid #839d88; font-size:14px; line-height:1.5; text-align:center; }
+.portal-update button { padding:0; border:0; background:none; color:var(--pine); font:inherit; font-weight:600; text-decoration:underline; cursor:pointer; }
+.portal-join { margin:0 0 18px; padding:16px 20px 18px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); }
+.portal-join-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; }
+.portal-join h2 { margin:0; font-size:15px; line-height:1.3; font-weight:600; letter-spacing:-.015em; }
+.portal-join h3 { margin:16px 0 4px; padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.4; font-weight:500; }
+.portal-join p { font-size:14px; line-height:1.5; }
+.portal-join .portal-muted { font-size:13px; }
+.portal-join-actions { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.portal-join-link { display:flex; align-items:center; gap:10px; margin-top:8px; }
+.portal-join-link input { flex:1 1 auto; min-width:0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+.portal-join-link p { flex:1 1 auto; margin:0; }
+.portal-join-waiting { margin:0; padding:0; list-style:none; }
+.portal-join-waiting li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 16px; padding:10px 0; border-top:1px solid var(--line); }
+.portal-join-waiting li:first-child { border-top:0; }
+.portal-join-who { display:flex; flex-direction:column; min-width:0; font-size:14px; line-height:1.4; }
+.portal-join-who small { color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.portal-join-answer { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.portal-join-answer select { min-height:38px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:inherit; font:inherit; font-size:14px; }
+.portal-join-note { margin-top:10px; color:var(--pine); font-size:13px; }
+.portal-waiting { margin-left:8px; padding:2px 8px; border-radius:999px; background:#e7efdd; color:var(--pine); font-size:12px; font-weight:600; white-space:nowrap; }
+@media (max-width:760px) {
+  .portal-join-link { flex-direction:column; align-items:stretch; }
+  .portal-join-answer { width:100%; }
+  .portal-join-answer select, .portal-join-answer .btn { min-height:44px; }
+}

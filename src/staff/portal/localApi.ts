@@ -50,6 +50,20 @@ export async function changePassword(user: Account, current: string, password: s
   return (await firebase('update', { idToken: fresh, password, returnSecureToken: true })).idToken;
 }
 
+// A tab left open keeps the page files it loaded, and the site can be updated under it: on 2026-11-29 the Owner's open
+// tab went on showing the old dashboard for hours after a new panel shipped, and signing in again did not reload it.
+// The site's server names the current page script on every answer (server/index.js, X-Portal-Build); when that is not
+// the script this tab runs, the frame offers a reload (PortalScreens, PortalFrame). Nothing reloads by itself.
+const ownBuild = () => /\/assets\/(staff-[A-Za-z0-9_-]+\.js)/.exec(
+  document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/staff-"]')?.src ?? '')?.[1] ?? null;
+function noteBuild(response: Response) {
+  const current = response.headers.get('X-Portal-Build'), mine = ownBuild();
+  const page = window as { solariaPortalStale?: boolean };
+  if (!current || !mine || current === mine || page.solariaPortalStale) return;
+  page.solariaPortalStale = true;
+  window.dispatchEvent(new Event('solaria-portal-updated'));
+}
+
 export async function request<T>(path: string, method = 'GET', fields?: object, token?: string): Promise<T> {
   let response;
   try {
@@ -58,6 +72,8 @@ export async function request<T>(path: string, method = 'GET', fields?: object, 
       body: JSON.stringify(fields), cache: 'no-store',
     });
   } catch { throw new Error('Could not reach the local staff service.'); }
+  noteBuild(response);
+  if (response.status === 204) return undefined as T;
   if (!response.ok) {
     const details = await response.json().catch(() => ({}));
     throw new ApiError(response.status, details.error || 'The local staff service is unavailable.');
@@ -90,6 +106,29 @@ export const terminalAdmin: TerminalAdmin = {
   load: () => request<TerminalFigures>('/terminal-admin'),
   setMode: mode => request<TerminalFigures>('/terminal-admin/mode', 'POST', { mode }),
 };
+
+// The sign-up link (staff-service/join.js). The Owner makes one link; whoever opens it asks for access with a name and
+// an email; nothing is created until the Owner approves, which adds the person as Manage Staff's "Add staff" does.
+export type JoinRequest = { id: string; email: string; displayName: string; requestedAt: number };
+export type JoinState = { active: boolean; url: string | null; createdAt: number | null; waiting: JoinRequest[] };
+export type JoinDesk = {
+  load: () => Promise<JoinState>; renew: () => Promise<JoinState>; off: () => Promise<JoinState>;
+  approve: (id: string, role: 'staff' | 'board-admin') => Promise<{ waiting: JoinRequest[] }>;
+  decline: (id: string) => Promise<{ waiting: JoinRequest[] }>;
+};
+export const joinDesk: JoinDesk = {
+  load: () => request<JoinState>('/join-link'),
+  renew: () => request<JoinState>('/join-link', 'POST', { action: 'new' }),
+  off: () => request<JoinState>('/join-link', 'POST', { action: 'off' }),
+  approve: (id, role) => request<{ waiting: JoinRequest[] }>('/join-requests/' + id, 'POST', { action: 'approve', role }),
+  decline: id => request<{ waiting: JoinRequest[] }>('/join-requests/' + id, 'POST', { action: 'decline' }),
+};
+// The public form's two requests: is this link working, and a request to join through it.
+export async function joinOpen(token: string): Promise<boolean> {
+  try { await request('/join/check', 'POST', { token }); return true; }
+  catch (err) { if (err instanceof ApiError && err.status === 404) return false; throw err; }
+}
+export const joinAsk = (token: string, displayName: string, email: string) => request<object>('/join', 'POST', { token, displayName, email });
 
 export async function roster() {
   const { accounts } = await request<{ accounts: Profile[] }>('/accounts');

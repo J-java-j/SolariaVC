@@ -44,6 +44,12 @@ loadDotEnv();
 
 // Bind internal guards only to loopback. Public traffic gets the explicitly
 // supported browser routes on the website origin, never the verifier surface.
+// The Team Portal's page script as this build names it (dist/staff.html). It goes out with every answer of the portal's
+// API so a tab left open across an update can tell it is running an older one and offer a reload
+// (src/staff/portal/localApi.ts, noteBuild). On 2026-11-29 an open tab hid a new panel from the Owner for hours.
+let portalBuild = null;
+try { portalBuild = /\/assets\/(staff-[A-Za-z0-9_-]+\.js)/.exec(readFileSync(path.join(DIST, 'staff.html'), 'utf8'))?.[1] ?? null; }
+catch { /* a build with no portal page */ }
 let staffApi, staffOrigin;
 if (process.env.TEAM_PORTAL_ENABLED === 'true') {
   if (!['staging', 'production'].includes(process.env.TEAM_AUTH_MODE)) throw new Error('Configure hosted Team Login.');
@@ -715,9 +721,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (host.endsWith('.run.app')) res.setHeader('X-Robots-Tag', 'noindex');
     if (staffApi) {
-      const api = /^\/staff\/local-api\/(recovery|session|me|terminal-admin(?:\/mode)?|accounts(?:\/[A-Za-z0-9_-]+(?:\/invite)?)?)$/.exec(pathname);
+      const api = /^\/staff\/local-api\/(recovery|session|me|terminal-admin(?:\/mode)?|join(?:\/check)?|join-link|join-requests\/[a-f0-9]{64}|accounts(?:\/[A-Za-z0-9_-]+(?:\/invite)?)?)$/.exec(pathname);
       if (api || /^\/staff\/launch\/[A-Za-z0-9-]+$/.test(pathname)) {
         if (api) req.url = '/' + api[1];
+        if (api && portalBuild) res.setHeader('X-Portal-Build', portalBuild);
         staffApi.emit('request', req, res);
         return;
       }
