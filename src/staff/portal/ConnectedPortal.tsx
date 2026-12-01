@@ -257,6 +257,16 @@ function WorkspacePortal() {
     }
   }
 
+  // Delete: for an account that is already inactive (the server refuses any other). It sends no body.
+  async function remove(id: string) {
+    try {
+      await request('/accounts/' + encodeURIComponent(id), 'DELETE');
+    } finally {
+      // Reconcile even on refusal, as a change does: the account may have been reactivated or removed meanwhile.
+      await refresh();
+    }
+  }
+
   function save(input: AccountInput, id?: string) {
     const fields = { displayName: input.name, role: input.role };
     return mutate(id, id ? fields : { ...fields, email: input.username });
@@ -282,7 +292,8 @@ function WorkspacePortal() {
                 try { await request('/accounts/' + encodeURIComponent(id) + '/invite', 'POST'); }
                 finally { await refresh(); }
               }}
-              onStatus={account => mutate(account.id, { active: account.status !== 'active' })} />}
+              onStatus={account => mutate(account.id, { active: account.status !== 'active' })}
+              onDelete={account => remove(account.id)} />}
       </main> : offline ? <main id="portal-main" className="container-x portal-main">
         <section className="portal-signin-panel"><h1>Workspace unavailable</h1><p role="alert">{message}</p>
         <div className="portal-dialog-actions"><Button variant="secondary" onClick={() => signOut()}>Sign out</Button>

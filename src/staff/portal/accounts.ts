@@ -64,3 +64,11 @@ export function toggleSampleStatus(accounts: Account[], actor: Role, id: string)
     ? { ...account, status: account.status === 'active' ? 'inactive' : 'active' }
     : account);
 }
+
+// Delete follows the portal's rule: whoever may deactivate an account may delete it, once it is inactive.
+export function deleteSampleAccount(accounts: Account[], actor: Role, id: string): Account[] {
+  const current = accounts.find((account) => account.id === id);
+  if (!current || !canManageAccount(actor, current.role)) throw new Error('This preview role cannot manage that account.');
+  if (current.status === 'active') throw new Error('Deactivate the sample account before deleting it.');
+  return accounts.filter((account) => account.id !== id);
+}

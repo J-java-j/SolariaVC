@@ -16,6 +16,9 @@ class HttpError extends Error {
 
 const forbidden = () => new HttpError(403, 'Access denied.');
 const unauthorized = () => new HttpError(401, 'A valid Firebase ID token is required.');
+// The person asking, looked up: if their own account is gone they are signed out, which is not the "Account not
+// found" an edit of a missing account answers with.
+const asking = lookup => lookup.catch(err => { throw err.code === 'auth/user-not-found' ? unauthorized() : err; });
 const badInput = (message) => new HttpError(400, message);
 
 function canManage(actor, role) {
@@ -127,8 +130,8 @@ export function staffServer(provider) {
       if (management && actor.role === 'staff') throw forbidden();
       return actor;
     }
-    const { uid } = token ? await auth.verifyIdToken(token, true) : await auth.verifySessionCookie(cookie, true);
-    const actor = profile(await auth.getUser(uid));
+    const { uid } = await asking(token ? auth.verifyIdToken(token, true) : auth.verifySessionCookie(cookie, true));
+    const actor = profile(await asking(auth.getUser(uid)));
     if (!actor.active || !roles.includes(actor.role) || (management && actor.role === 'staff')) throw forbidden();
     return actor;
   }
@@ -156,9 +159,11 @@ export function staffServer(provider) {
     const create = req.method === 'POST' && path === '/accounts';
     const target = req.method === 'PATCH' && /^\/accounts\/([A-Za-z0-9_-]+)$/.exec(path);
     const resend = req.method === 'POST' && /^\/accounts\/([A-Za-z0-9_-]+)\/invite$/.exec(path);
-    if (!create && !target && !resend) throw new HttpError(404, 'Unknown endpoint.');
+    // Delete: for an account that is already inactive, by whoever may deactivate it. It takes no body.
+    const remove = req.method === 'DELETE' && /^\/accounts\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (!create && !target && !resend && !remove) throw new HttpError(404, 'Unknown endpoint.');
     await currentRole(req, true);
-    const fields = resend ? {} : await readFields(req, create, provider);
+    const fields = resend || remove ? {} : await readFields(req, create, provider);
     return serialize(async () => {
       const actor = await currentRole(req, true);
       if ('role' in fields && !canManage(actor.role, fields.role)) throw forbidden();
@@ -166,8 +171,19 @@ export function staffServer(provider) {
         const { email, displayName, role } = fields;
         return [201, await provision(provider, { email, displayName }, role, true)];
       }
-      const user = await auth.getUser((resend || target)[1]);
+      const user = await auth.getUser((resend || target || remove)[1]);
       if (!canManage(actor.role, user.customClaims?.role)) throw forbidden();
+      if (remove) {
+        // Inactive first: every way in is shut before anything is erased, and no working account goes in one step.
+        if (!user.disabled) throw new HttpError(409, 'Deactivate the account before deleting it.');
+        // Their sessions and recovery record go first and the account last, so that if anything fails the account
+        // is still on the list, inactive, and the delete can be tried again. The emulator build keeps no sessions.
+        if (hosted) await hosted.end(user.uid);
+        if (db) await db.collection('teamRecoveryMail').doc(user.uid).delete();
+        await auth.deleteUser(user.uid);
+        console.info('Team account deleted; asked by role ' + actor.role);   // no name and no address: who it was is not for the log
+        return [200, { deleted: true }];
+      }
       if (resend) {
         if (user.disabled || !provider.accepts(user.email) || user.providerData.some(p => p.providerId === 'password')) {
           throw badInput('Invitations are for active accounts awaiting password setup.');
@@ -242,7 +258,7 @@ export function staffServer(provider) {
       if (path === '/session' && req.method === 'POST') {
         const token = /^Bearer (\S+)$/.exec(req.headers.authorization || '')?.[1];
         if (!token) throw unauthorized();
-        const claims = await auth.verifyIdToken(token, true);
+        const claims = await asking(auth.verifyIdToken(token, true));
         if (Date.now() / 1000 - claims.auth_time > 300) throw unauthorized();
         await currentRole(req);
         if (hosted) await hosted.forget(session.read(req));

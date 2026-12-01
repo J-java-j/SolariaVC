@@ -413,17 +413,20 @@ function AccountEditor({ account, defaultRole, actor, onSave, onClose, fallbackF
   </Modal>;
 }
 
-export function AccountManagement({ role, group, accounts, onSave, onStatus, onResend, connected = false, join, onJoined }: {
+export function AccountManagement({ role, group, accounts, onSave, onStatus, onDelete, onResend, connected = false, join, onJoined }: {
   role: Role; group: 'staff' | 'board-admin'; accounts: Account[];
   onSave: (input: AccountInput, id?: string) => void | Promise<void>;
   onResend?: (id: string) => Promise<void>;
   onStatus: (account: Account) => void | Promise<void>; connected?: boolean;
+  // Delete, offered on an account that is already inactive: it removes the account for good.
+  onDelete?: (account: Account) => void | Promise<void>;
   join?: JoinDesk; onJoined?: () => void | Promise<void>;
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [editor, setEditor] = useState<Account | 'new' | null>(null);
   const [statusAccount, setStatusAccount] = useState<Account | null>(null);
+  const [deleteAccount, setDeleteAccount] = useState<Account | null>(null);
   const [notice, setNotice] = useState('');
   const [invited, setInvited] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -464,6 +467,18 @@ export function AccountManagement({ role, group, accounts, onSave, onStatus, onR
     } finally { setBusy(false); }
   }
 
+  async function confirmDelete(account: Account) {
+    setBusy(true);
+    setError('');
+    try {
+      await onDelete!(account);
+      setDeleteAccount(null);
+      setNotice(connected ? 'Account deleted.' : 'Sample account deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the account.');
+    } finally { setBusy(false); }
+  }
+
   return <>
     <div className="portal-page-intro portal-manage-title"><h1>{title}</h1>
       <Button onClick={() => openEditor('new')}><span aria-hidden>＋</span>{group === 'staff' ? 'Add staff' : 'Add board admin'}</Button>
@@ -500,6 +515,12 @@ export function AccountManagement({ role, group, accounts, onSave, onStatus, onR
                   setInvited(false);
                   setStatusAccount(account);
                 }} aria-label={`${action} ${account.name}`}>{action}</button>
+                {onDelete && !active && <button className="portal-deactivate" onClick={() => {
+                  setNotice('');
+                  setError('');
+                  setInvited(false);
+                  setDeleteAccount(account);
+                }} aria-label={`Delete ${account.name}`}>Delete</button>}
               </div></td>
             </tr>;
           })}</tbody>
@@ -522,6 +543,16 @@ export function AccountManagement({ role, group, accounts, onSave, onStatus, onR
       <div className="portal-dialog-actions">
         <Button variant="secondary" data-dialog-focus disabled={busy} onClick={() => setStatusAccount(null)}>Cancel</Button>
         <Button className={statusAccount.status === 'active' ? 'portal-danger' : undefined} disabled={busy} onClick={() => confirmStatus(statusAccount)}>{statusAccount.status === 'active' ? 'Deactivate' : 'Reactivate'}{!connected && ' sample'}</Button>
+      </div>
+    </Modal>}
+    {deleteAccount && <Modal title={`Delete ${connected ? 'account' : 'sample account'}?`} onClose={() => { if (!busy) setDeleteAccount(null); }} fallbackFocus={tableRef}>
+      <p className="portal-muted">{deleteAccount.name} ({deleteAccount.username}) will be removed{connected
+        ? ' from the team portal for good. This can’t be undone. To bring them back, add them again.'
+        : ' from this preview. This affects sample data only and resets on refresh.'}</p>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="portal-dialog-actions">
+        <Button variant="secondary" data-dialog-focus disabled={busy} onClick={() => setDeleteAccount(null)}>Cancel</Button>
+        <Button className="portal-danger" disabled={busy} onClick={() => confirmDelete(deleteAccount)}>Delete{!connected && ' sample'}</Button>
       </div>
     </Modal>}
   </>;

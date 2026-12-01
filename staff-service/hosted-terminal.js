@@ -34,7 +34,9 @@ export function hostedTerminal(auth, db, origin) {
   const recent = new Map();
   async function user(parent) {
     if (!active(parent)) throw denied();
-    const account = await auth.getUser(parent.uid);
+    // A session whose account has since been deleted is no sign-in at all: the answer is "sign in", as for a session
+    // that has ended, not "not found" (which is the answer for an account being edited that isn't there).
+    const account = await auth.getUser(parent.uid).catch(err => { throw err.code === 'auth/user-not-found' ? denied() : err; });
     if (account.disabled || !roles.includes(account.customClaims?.role)) throw denied(403);
     if (Date.parse(account.tokensValidAfterTime) > parent.authTime * 1000) throw denied();
     return account;
@@ -67,6 +69,16 @@ export function hostedTerminal(auth, db, origin) {
       if (!valid(cookie)) return;
       recent.delete(key(cookie));
       await parents.doc(key(cookie)).delete();
+    },
+    // Every portal session of one person, ended: before their account is deleted (api.js). A terminal session hangs
+    // on its portal session and ends with it. Returns how many there were.
+    async end(uid) {
+      const theirs = await parents.where('uid', '==', uid).get();
+      for (const row of theirs.docs) {
+        recent.delete(row.id);
+        await row.ref.delete();
+      }
+      return theirs.size;
     },
     async launch(res, id, cookie, authorize) {
       await authorize();
