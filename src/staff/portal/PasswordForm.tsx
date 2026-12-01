@@ -1,19 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Button from '../../components/ui/Button';
 import { authPath } from './authPath';
-import { invitation } from './localApi';
+import { invitation, UnusableCodeError } from './localApi';
 
-type Props = { code: string; onSignIn: () => void };
+type Props = { code: string; resetting: boolean; onSignIn: () => void };
 
-export default function PasswordForm({ code, onSignIn }: Props) {
+export default function PasswordForm({ code, resetting, onSignIn }: Props) {
   const [recipient, setRecipient] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error | null>(null);
   const [mismatch, setMismatch] = useState(false);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    invitation(code).then(email => { if (live) setRecipient(email); }).catch(err => { if (live) setError(err.message); });
+    invitation(code).then(email => { if (live) setRecipient(email); }).catch(err => { if (live) setError(err); });
     return () => { live = false; };
   }, [code]);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -28,18 +28,27 @@ export default function PasswordForm({ code, onSignIn }: Props) {
       return;
     }
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await invitation(code, next);
       form.reset();
       setDone(true);
-    } catch (err) { setError(err instanceof Error ? err.message : 'Please try again.'); }
+    } catch (err) { setError(err instanceof Error ? err : new Error('Please try again.')); }
     finally { setBusy(false); }
   }
   return <section className="portal-signin-panel">
-    <div className="portal-print" aria-hidden="true"><span /></div><h1>Set your password</h1>
-    {done ? <><p role="status">Your password is set.</p><Button onClick={onSignIn}>Go to sign in</Button></>
-      : <>
+    <div className="portal-print" aria-hidden="true"><span /></div>
+    {done ? <>
+      <h1>{resetting ? 'Password updated' : 'Your password is ready'}</h1>
+      <p>You can now sign in with your new password.</p>
+      <Button className="portal-password-action" onClick={onSignIn}>Sign in</Button>
+    </> : error instanceof UnusableCodeError ? <>
+      <h1>This code can’t be used</h1>
+      <p role="alert">{error.message}</p>
+      <Button className="portal-password-action" href={authPath('code')}>Enter another code</Button>
+      <a className="portal-text-action portal-auth-link" href={authPath('reset')} target="_blank" rel="noopener noreferrer">Request a new email</a>
+    </> : <>
+        <h1>{resetting ? 'Reset your password' : 'Set your password'}</h1>
         {recipient && <p>{recipient}</p>}
         {!recipient && !error && <p role="status">Checking your code…</p>}
         {recipient && <form onSubmit={submit}>
@@ -50,8 +59,7 @@ export default function PasswordForm({ code, onSignIn }: Props) {
             {mismatch && <p id="password-mismatch" role="alert" className="form-error">Passwords don’t match</p>}</div>
           <Button type="submit" disabled={busy}>Set password</Button>
         </form>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {error && <a className="portal-text-action" href={authPath('reset')} target="_blank" rel="noopener noreferrer">Request a new invitation</a>}
+        {error && <p className="form-error" role="alert">{error.message}</p>}
         <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
       </>}
   </section>;

@@ -66,7 +66,7 @@ $newAccount = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8787/accounts
 Start-Process http://127.0.0.1:5173/staff/launch/outbox
 ```
 
-Open **Set your password** in the matching message, confirm a password, then choose **Go to sign in**. The local manager outbox displays only messages for accounts that role can manage. The first Owner uses the operator-only emulator inbox before a portal manager exists. Use fictional identities on this machine.
+Open **Set your password** in the matching message, confirm a password, then choose **Sign in**. The local manager outbox displays only messages for accounts that role can manage. The first Owner uses the operator-only emulator inbox before a portal manager exists. Use fictional identities on this machine.
 
 ## Connected browser review
 

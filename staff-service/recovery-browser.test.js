@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { connectEmulator, provision } from './provider.js';
 import { passwordSignIn } from './fixtures.js';
 import destinations from './destinations.json' with { type: 'json' };
-import { outbox } from './invitations.js';
+import { invite, outbox } from './invitations.js';
 
 const base = 'http://127.0.0.1:5173/staff';
 const provider = connectEmulator();
@@ -45,6 +45,10 @@ for (const pending of [true, false]) {
         const { oobCodes } = await response.json();
         const item = oobCodes.find(item => item.email === email && item.requestType === 'PASSWORD_RESET');
         assert.ok(item, 'the demo emulator recorded a message');
+        await field.fill('fictional-bad-paste');
+        await button(page, 'Continue').click();
+        await link(page, 'Enter another code').click();
+        assert.equal(await field.inputValue(), '');
         await field.fill(item.oobCode);
         await button(page, 'Continue').click();
       } else {
@@ -60,12 +64,12 @@ for (const pending of [true, false]) {
       await page.getByLabel('New password', { exact:true }).fill(password);
       await page.getByLabel('Confirm password', { exact:true }).fill(password);
       await button(page, 'Set password').click();
-      await page.getByText('Your password is set.', { exact:true }).waitFor();
+      await page.getByText('Your password is ready', { exact:true }).waitFor();
       const unchanged = await provider.auth.getUser(user.uid);
       assert.equal(unchanged.customClaims.role, role);
       assert.equal(unchanged.disabled, false);
       if (!pending) assert.equal((await passwordSignIn(provider.identity, email, previous)).ok, false);
-      await button(page, 'Go to sign in').click();
+      await button(page, 'Sign in').click();
       await page.getByLabel('Email', { exact:true }).waitFor();
       assert.equal(page.url(), base + search);
       await page.getByLabel('Email', { exact:true }).fill(email);
@@ -84,6 +88,45 @@ for (const pending of [true, false]) {
     });
   }
 }
+
+test('both links in a reset email lead to the reset-specific completion screen', async t => {
+  const email = 'member-' + randomUUID() + '@example.test';
+  const user = await provision(provider, { email, password: randomUUID(), displayName: 'Fictional Member' }, 'staff');
+  t.after(() => provider.auth.deleteUser(user.uid));
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  for (const manual of [false, true]) {
+    // Obtain a fresh emulator code and capture only the delivery of the actual template.
+    const action = await provider.auth.generatePasswordResetLink(email);
+    let html;
+    const capture = t.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url, 'https://api.resend.com/emails');
+      html = JSON.parse(options.body).html;
+      return Response.json({});
+    });
+    try {
+      await invite({ ...provider, auth: { generatePasswordResetLink: async () => action },
+        mail: { sender: 'team@example.test', key: 'local-capture' } }, email, true);
+    } finally { capture.mock.restore(); }
+    const page = await browser.newPage();
+    await page.setContent(html);
+    const code = await page.locator('code').textContent();
+    await link(page, manual ? 'open the code entry page' : 'Reset your password').click();
+    if (manual) {
+      await page.getByLabel('Code from your email').fill(code);
+      await button(page, 'Continue').click();
+    }
+    const password = randomUUID();
+    await page.getByLabel('New password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password').fill(password);
+    await button(page, 'Set password').click();
+    await page.getByRole('heading', { name: 'Password updated' }).waitFor();
+    await button(page, 'Sign in').click();
+    await page.getByLabel('Email', { exact: true }).waitFor();
+    assert.equal(page.url(), base);
+    await page.close();
+  }
+});
 
 test('signed-out pages support bookmarks, keyboard navigation, mobile and expired-code recovery', async t => {
   const browser = await chromium.launch({ channel: 'chrome' });
@@ -119,7 +162,7 @@ test('signed-out pages support bookmarks, keyboard navigation, mobile and expire
   await button(page,'Continue').click();
   await page.getByRole('alert').filter({hasText:/expired or has already been used/}).waitFor();
   const popup = page.waitForEvent('popup');
-  await link(page, 'Request a new invitation').click();
+  await link(page, 'Request a new email').click();
   const replacement = await popup;
   await replacement.getByRole('heading',{name:'Reset your password'}).waitFor();
   assert.equal(replacement.url(), base + '?recover=1');

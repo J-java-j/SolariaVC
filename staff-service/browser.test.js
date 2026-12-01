@@ -136,21 +136,21 @@ test('connected portal in Chrome, including cross-session access changes', { tim
   await outbox.getByText('Passwords don’t match').waitFor();
   await outbox.getByLabel('Confirm password').fill(password);
   await button(outbox, 'Set password').click();
-  await outbox.getByText('Your password is set.').waitFor();
-  await button(outbox, 'Go to sign in').click();
+  await outbox.getByText('Your password is ready').waitFor();
+  await button(outbox, 'Sign in').click();
   const member = outbox;
   await login(member, email, password);
   await roleTag(member, 'Staff');
   const reused = await session();
   await reused.goto(invite);
-  await reused.getByText('This code is invalid, has expired or has already been used.').waitFor();
-  await reused.getByRole('link', { name: 'Request a new invitation' }).waitFor();
+  await reused.getByText('Try pasting the full code again. If it has expired or has already been used, request a new email.').waitFor();
+  await reused.getByRole('link', { name: 'Request a new email' }).waitFor();
   // The emulator does not age its action codes. Exercise Firebase's expiry
   // response explicitly in addition to the real consumed-code check above.
   await reused.route('**/accounts:resetPassword?*', r => r.fulfill({ status: 400, contentType: 'application/json',
     headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error: { message: 'EXPIRED_OOB_CODE' } }) }));
   await reused.reload();
-  await reused.getByText('This code is invalid, has expired or has already been used.').waitFor();
+  await reused.getByText('Try pasting the full code again. If it has expired or has already been used, request a new email.').waitFor();
   await reused.close();
   await member.locator('.portal-user-trigger').click();
   await button(member, 'Settings').click();

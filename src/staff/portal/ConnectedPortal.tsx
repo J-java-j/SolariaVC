@@ -32,6 +32,8 @@ export default function ConnectedPortal() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
+  const params = new URLSearchParams(location.search);
+  const resetting = params.get('purpose') === 'reset';
   if (code !== null) {
     const finish = async () => {
       await request('/session', 'DELETE');
@@ -39,15 +41,14 @@ export default function ConnectedPortal() {
       setCode(null);
     };
     return <PortalFrame connected view="signin" page="dashboard" navigate={finish}>
-      <main id="portal-main" className="container-x portal-main"><PasswordForm key={code} code={code} onSignIn={finish} /></main>
+      <main id="portal-main" className="container-x portal-main"><PasswordForm key={code} code={code} resetting={resetting} onSignIn={finish} /></main>
     </PortalFrame>;
   }
-  const params = new URLSearchParams(location.search);
   if (params.get('code') === '1' || params.get('recover') === '1') {
     return <PortalFrame connected view="signin" page="dashboard" navigate={() => location.assign(authPath('signin'))}>
       <main id="portal-main" className="container-x portal-main"><section className="portal-signin-panel">
         <div className="portal-print" aria-hidden="true"><span /></div>
-        {params.get('code') === '1' ? <CodeEntryPage /> : <ResetPage />}
+        {params.get('code') === '1' ? <CodeEntryPage resetting={resetting} /> : <ResetPage />}
         <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
       </section></main>
     </PortalFrame>;
@@ -55,12 +56,13 @@ export default function ConnectedPortal() {
   return <WorkspacePortal />;
 }
 
-function CodeEntryPage() {
+function CodeEntryPage({ resetting }: { resetting: boolean }) {
   return <><h1>Enter your code</h1>
     <form onSubmit={event => {
       event.preventDefault();
       const code = String(new FormData(event.currentTarget).get('code')).trim();
       const link = new URL(authPath('signin'), location.origin);
+      if (resetting) link.searchParams.set('purpose', 'reset');
       link.hash = new URLSearchParams({ invite: code }).toString();
       location.assign(link.href);
     }}>

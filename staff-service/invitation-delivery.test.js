@@ -38,13 +38,23 @@ for (const { accepted, resetting, launch } of [
         return Response.json({ requestType: 'PASSWORD_RESET', email: accepted ? recipient : 'other@example.test' });
       }
       assert.deepEqual(body.to, [recipient]);
-      const fallback = origin + '/staff?code=1' + (launch ? '&launch=' + launch : '');
-      const direct = origin + '/staff' + (launch ? '?launch=' + launch : '') + '#invite=' + code;
+      const entry = new URL('/staff?code=1', origin);
+      const direct = new URL('/staff', origin);
+      const replacement = new URL('/staff?recover=1', origin);
+      if (launch) for (const url of [entry, direct, replacement]) url.searchParams.set('launch', launch);
+      if (resetting) for (const url of [entry, direct]) url.searchParams.set('purpose', 'reset');
+      direct.hash = 'invite=' + code;
+      const primary = resetting ? 'Reset your password' : 'Set your password';
       assert.equal(body.subject, resetting ? 'Reset your Solaria Team Portal password' : 'Your Solaria Team Portal invitation');
-      for (const content of [body.text, body.html]) {
-        assert.ok(content.includes(fallback) && content.includes(direct));
+      const html = body.html.replaceAll('&amp;', '&');
+      for (const url of [entry, direct, replacement]) {
+        assert.ok(body.text.includes(url.href) && html.includes('href="' + url.href + '"'));
       }
-      assert.ok(body.html.includes('<code>' + code + '</code>'));
+      assert.ok(body.text.includes(primary + '\n' + direct.href) && html.includes('>' + primary + '</a>'));
+      assert.ok(body.text.includes('Code to paste\n' + code + '\n'));
+      assert.ok(html.match(/<code\b[^>]*>([^<]+)<\/code>/)?.[1] === code);
+      const fallback = 'If you can’t open the link, open the code entry page and paste the code below.';
+      assert.ok(body.text.includes(fallback) && html.replace(/<[^>]+>/g, '').includes(fallback));
       return Response.json({});
     });
     if (accepted) await invite(provider, recipient, resetting, launch);
