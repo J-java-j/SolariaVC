@@ -60,7 +60,7 @@ export default function PasswordForm({ code, resetting, onSignIn }: Props) {
           <Button type="submit" disabled={busy}>Set password</Button>
         </form>}
         {error && <p className="form-error" role="alert">{error.message}</p>}
-        <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>
       </>}
+    {!done && <div className="portal-auth-footer"><a className="portal-text-action" href={authPath('signin')}>Back to sign in</a></div>}
   </section>;
 }

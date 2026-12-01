@@ -157,7 +157,7 @@ test('signed-out pages support bookmarks, keyboard navigation, mobile and expire
   await link(page, 'Enter code from email').click();
   await page.goBack();
   await page.getByRole('heading', {name:'Reset your password'}).waitFor();
-  await page.goto(base + '?code=1');
+  await page.goto(base + '?code=1&launch=terminal-admin');
   await page.getByLabel('Code from your email').fill('invalid-local-test-code');
   await button(page,'Continue').click();
   await page.getByRole('alert').filter({hasText:/expired or has already been used/}).waitFor();
@@ -165,6 +165,10 @@ test('signed-out pages support bookmarks, keyboard navigation, mobile and expire
   await link(page, 'Request a new email').click();
   const replacement = await popup;
   await replacement.getByRole('heading',{name:'Reset your password'}).waitFor();
-  assert.equal(replacement.url(), base + '?recover=1');
+  assert.equal(replacement.url(), base + '?recover=1&launch=terminal-admin');
   assert.ok(await page.getByRole('alert').isVisible());
+  await link(page, 'Back to sign in').focus();
+  await page.keyboard.press('Enter');
+  await button(page, 'Sign in').waitFor();
+  assert.equal(page.url(), base + '?launch=terminal-admin');
 });
