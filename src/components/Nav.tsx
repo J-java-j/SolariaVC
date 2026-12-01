@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Mark } from './primitives';
 import Button from './ui/Button';
+import './nav.css';
 
 const items: [string, string][] = [
   ['What we do', '#approach'],
@@ -61,6 +62,10 @@ export default function Nav() {
           <Button href="#contact" variant="primary" size="sm" className="hidden sm:inline-flex">
             Pitch us
           </Button>
+          {/* the Team Portal's sign-in: the last thing in the bar on a wide screen, beside the menu button on a phone */}
+          <Button href="/staff" variant="secondary" size="sm" className="site-header__login">
+            Log in
+          </Button>
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
@@ -102,6 +107,10 @@ export default function Nav() {
               onClick={() => setOpen(false)}
             >
               Pitch us
+            </Button>
+            {/* in the open menu too: the bar's own button is left out on the narrowest phones */}
+            <Button href="/staff" variant="secondary" size="lg" className="site-header__panel-login w-full">
+              Log in
             </Button>
           </div>
         </div>

@@ -72,7 +72,9 @@ test('dashboards retain original shortcut destinations and link behavior in ever
     assert.ok(html.indexOf('id="sign-heading"') < html.indexOf('id="quick-heading"'));
     for (const tool of tools) for (const link of tool.links) {
       const expected = link.href === '/sign/team' ? role === 'owner'
-        : link.href === 'https://terminal.solariavc.com/admin' ? role !== 'staff' : true;
+        // the terminal's admin page has been the Owner's alone since 2026-11-29, so only the Owner's dashboard links to it
+        // (as this card when the dashboard is drawn without the live figures, as here; else from the figures' panel)
+        : link.href === 'https://terminal.solariavc.com/admin' ? role === 'owner' : true;
       const anchor = html.match(new RegExp(`<a\\b[^>]*href="${link.href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>.*?</a>`, 's'))?.[0];
       assert.equal(Boolean(anchor), expected, `${role}: ${link.href}`);
       if (!anchor) continue;
