@@ -60,4 +60,5 @@ Compared by name with `solariavc-00133-pk4` and `solaria-team-prod-verifier-0000
   its own passwords).
 
 The terminal's side of the one sign-in (its portal gate) is not in this branch. It belongs to the terminal's own code,
-and that change (Nov 29) has not been pushed anywhere yet.
+which is in Johnson's private repository: that change (Nov 29), with the rest of the terminal as live on Dec 1, was
+pushed there on Dec 1 to a branch of its own, `terminal-live-2026-12-01`, not merged. Ask Johnson if you need it.
