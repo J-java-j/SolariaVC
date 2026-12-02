@@ -21,10 +21,18 @@ test('narrow roster keeps actions, dialog focus and role-change feedback in plac
   const page = await browser.newPage({ viewport: { width: 360, height: 480 }, reducedMotion: 'reduce' });
   await page.goto('http://127.0.0.1:5173/staff?preview=owner&section=staff');
   const edit = button(page, 'Edit Noah Bennett');
+  await edit.waitFor();
+  // The site's web fonts swap in just after the rows first draw and nudge the row buttons a few pixels sideways. A
+  // click that starts during that nudge finds its button "not stable", and Playwright's retry scrolls the button to
+  // the bottom of the screen itself, which this test used to take for the page jumping. Start once the fonts are drawn
+  // (fonts.ready resolves early on load, before the rows ask for the fonts, so it is awaited only now).
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)))));
   await edit.scrollIntoViewIfNeeded();
   const bounds = await edit.boundingBox();
   assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 360);
   const initialScroll = await page.evaluate(() => scrollY);
+  const rowTop = name => page.locator('.portal-table tbody tr', { hasText: name }).evaluate(row => row.getBoundingClientRect().top);
+  const above = await rowTop('Avery Morgan'), moving = await rowTop('Noah Bennett');
   await edit.click();
   const dialog = page.getByRole('dialog');
   const name = dialog.getByLabel('Name', { exact: true });
@@ -36,8 +44,11 @@ test('narrow roster keeps actions, dialog focus and role-change feedback in plac
   await button(dialog, 'Save sample changes').click();
   await page.getByRole('status').filter({ hasText: 'Account moved to Manage Board Admins.' }).waitFor();
   assert.equal(await edit.count(), 0);
+  // What the admin sees: the page where it was, the row above unmoved, and the next row in the moved one's place.
   // Chrome rounds fractional scroll positions when a table row disappears.
   assert.ok(Math.abs(await page.evaluate(() => scrollY) - initialScroll) <= 1, 'roster viewport stays in place');
+  assert.ok(Math.abs(await rowTop('Avery Morgan') - above) <= 1, 'the row above stays where it was on screen');
+  assert.ok(Math.abs(await rowTop('Maya Ellis') - moving) <= 1, 'the next row takes the moved row\'s place');
   assert.ok(await page.getByRole('region', { name: 'Account table' }).evaluate(el => el === document.activeElement));
 });
 
