@@ -79,6 +79,8 @@ With the emulator, seed and API running, run `npm.cmd run dev -- --host 127.0.0.
 
 To repeat the automated browser walkthrough, also run `npm.cmd run build` and `npm.cmd run server` from the website root for the production launcher check. With Chrome installed, run `npm.cmd --prefix staff-service run test:portal`. The test signs in as all three seed accounts in separate browser contexts, creates a uniquely named invitee, exercises role and status changes on that identity, and removes the test identity afterward.
 
+The Owner's sign-up link and terminal panel need the portal's session database, which this emulator setup does not have, so locally the Owner's panel says its figures aren't available and Manage Staff shows no sign-up link. Two tests run them against a Firestore emulator (Java 21 or newer) with a stand-in terminal: `npm.cmd --prefix staff-service run test:hosted` checks which roles the API lets use each one, and `npm.cmd --prefix staff-service run test:owner-browser` (with the Auth emulator above running) walks through them in Chrome. Set `OWNER_FEATURES_SCREENSHOTS` to a folder to keep its screens.
+
 ## Private staging
 
 See the [private staging runbook](STAGING.md) for environment configuration, first Owner setup, invitation delivery, password recovery, and ownership transfer.

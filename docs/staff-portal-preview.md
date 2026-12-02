@@ -24,7 +24,7 @@ same tab, then reset on refresh. They are never saved to browser storage or an A
 1. Visit the homepage and follow **Staff login**. Press **Sign in** with empty or
    fictional fields to see the deferred-authentication message.
 2. Switch through the three dashboard roles. Terminal is first, Sign second.
-   Board Admin and Owner also have Terminal Admin; only Owner has Sign → Team.
+   Only Owner has Terminal Admin and Sign → Team.
 3. In Board Admin, choose **Manage Staff**, then **Add staff**. Try creating,
    editing, deactivating and reactivating a fictional account. Search and filter
    the table. Duplicate usernames should show an error.
@@ -47,7 +47,7 @@ retain their `download` attribute. Preview roles do not grant access in any tool
 | Original label | Exact destination | Preview location |
 | --- | --- | --- |
 | Terminal | `https://terminal.solariavc.com` | First tool, every dashboard |
-| Admin | `https://terminal.solariavc.com/admin` | Administration → Terminal Admin, Board Admin/Owner |
+| Admin | `https://terminal.solariavc.com/admin` | Administration → Terminal Admin, Owner only (signed in, the Owner's terminal panel links to it instead) |
 | Documents | `/sign` | Solaria Sign, every dashboard |
 | Check a signed document | `/sign/verify` | Solaria Sign, every dashboard |
 | Team | `/sign/team` | Solaria Sign, Owner only |

@@ -5,7 +5,7 @@ On the local [Team Portal](http://127.0.0.1:5173/staff), each authenticated outb
 | Link | Launch ID | Destination | Access at destination |
 | --- | --- | --- | --- |
 | Terminal | `terminal` | `https://terminal.solariavc.com` | Existing team password. See the local Terminal integration below. |
-| Terminal Admin | `terminal-admin` | `https://terminal.solariavc.com/admin` | Board Admin or Owner at launch, then existing admin password. See the local Terminal integration below. |
+| Terminal Admin | `terminal-admin` | `https://terminal.solariavc.com/admin` | Linked for the Owner only since 2026-11-29: "Open its admin page" in the Owner's terminal panel, or the Terminal Admin card where the dashboard has no panel. The launch rule here still admits Board Admin or Owner, so a Board Admin who opens the address directly is let through to the Terminal. Johnson's notes say the Terminal limits its admin page to the Owner; that code is private and not verified here. See the local Terminal integration below. |
 | Documents | `documents` | `/sign` | Public email entry and recipient workflows. The sender workspace also requires a portal session and Sign sender access. |
 | Check a signed document | `verify` | `/sign/verify` | Public verification |
 | Team | `sign-team` | `/sign/team` | Portal Owner plus independent Sign owner access |
