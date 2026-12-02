@@ -221,7 +221,13 @@ export function staffServer(provider) {
         if (user.disabled || !provider.accepts(user.email) || user.providerData.some(p => p.providerId === 'password')) {
           throw badInput('Invitations are for active accounts awaiting password setup.');
         }
-        await invite(provider, user.email);
+        try { await invite(provider, user.email); }
+        catch {
+          // Only the email failed: the account is as it was, and Resend can be pressed again. Said as such, like the
+          // 502 a new account gets when its first invitation fails, not as Team Login being down.
+          audit('invitation resent', actor, profile(user), null, null, 'invitation not delivered');
+          throw new HttpError(502, 'The invitation email could not be sent. Try Resend invitation again in a few minutes.');
+        }
         audit('invitation resent', actor, profile(user));
         return [200, { sent: true }];
       }

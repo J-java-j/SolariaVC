@@ -30,6 +30,9 @@ let terminalMode = 'auto';
 // How the stand-in answers: 'normal', 'down' (no answer at all), 'password' (it takes the hand-off but then asks
 // for its own admin password, as when the verifier names nobody) or 'refuse' (403 on its admin figures).
 let terminalBehaviour = 'normal';
+// The mail provider, used only while a test sets provider.mail: 'ok' captures each message in `sent`, 'fail' refuses.
+let mailBehaviour = 'ok';
+const sent = [];
 let server, base;
 const people = {};
 const id = email => createHash('sha256').update(email).digest('hex');
@@ -97,6 +100,11 @@ before(async () => {
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.origin === TERMINAL) return terminal(url, init);
+    if (url.href === 'https://api.resend.com/emails') {
+      if (mailBehaviour === 'fail') return Response.json({ message: 'fictional mail outage' }, { status: 500 });
+      sent.push(JSON.parse(init.body));
+      return Response.json({ id: 'captured' });
+    }
     assert.equal(url.hostname, '127.0.0.1', 'nothing leaves this computer');
     return local(input, init);
   };
@@ -264,4 +272,52 @@ test('a terminal that is down, asks for its own password or refuses gets its own
   }
   assert.deepEqual(logged.filter(line => /STAFF_PROVIDER_FAILURE/.test(line)), [], 'a terminal answer is not a Team Login failure');
   assert.equal((await call('GET', '/terminal-admin', { cookie: owner.cookie })).status, 200, 'and it recovers');
+});
+
+test('sign-up requests: duplicates, two approvals at once, and an approval whose email fails stay consistent', async () => {
+  const { owner } = people;
+  const token = new URL((await call('POST', '/join-link', { cookie: owner.cookie, body: { action: 'new' } })).data.url).searchParams.get('join');
+  const waiting = async email => (await call('GET', '/join-link', { cookie: owner.cookie })).data.waiting.filter(row => row.email === email).length;
+  const accounts = async email => (await provider.auth.listUsers(1000)).users.filter(user => user.email === email).length;
+
+  // The same person sending the form twice at once is one request.
+  const twice = address('twice');
+  const answers = await Promise.all([1, 2].map(() => call('POST', '/join', { body: { token, displayName: 'Toni Twice', email: twice } })));
+  assert.deepEqual(answers.map(answer => answer.status), [202, 202]);
+  assert.equal(await waiting(twice), 1);
+  // Two approvals at once (two tabs): one account, the other finds nothing waiting.
+  const both = await Promise.all([1, 2].map(() => call('POST', '/join-requests/' + id(twice), { cookie: owner.cookie, body: { action: 'approve', role: 'staff' } })));
+  assert.deepEqual(both.map(answer => answer.status).sort(), [200, 404]);
+  assert.equal(await accounts(twice), 1);
+  assert.equal(await waiting(twice), 0);
+
+  // The invitation email fails: the account exists with the chosen role, the request is cleared, nothing doubles.
+  const undelivered = address('undelivered');
+  assert.equal((await call('POST', '/join', { body: { token, displayName: 'Uma Undelivered', email: undelivered } })).status, 202);
+  provider.mail = { sender: 'Solaria Team <team@example.test>', key: 'captured-locally' };
+  mailBehaviour = 'fail';
+  try {
+    const first = await call('POST', '/join-requests/' + id(undelivered), { cookie: owner.cookie, body: { action: 'approve', role: 'board-admin' } });
+    assert.deepEqual([first.status, first.data], [502, { error: 'Account created. Use Resend invitation to retry delivery.' }]);
+    const user = await provider.auth.getUserByEmail(undelivered);
+    assert.equal(user.customClaims.role, 'board-admin');
+    assert.equal(await waiting(undelivered), 0, 'the person has an account now, so the request is cleared');
+    assert.equal((await call('POST', '/join-requests/' + id(undelivered), { cookie: owner.cookie, body: { action: 'approve' } })).status, 404);
+    assert.equal((await call('POST', '/join', { body: { token, displayName: 'Uma Again', email: undelivered } })).status, 202);
+    assert.equal(await waiting(undelivered), 0, 'asking again with an account makes no request');
+    const listed = (await call('GET', '/accounts', { cookie: owner.cookie })).data.accounts.find(account => account.email === undelivered);
+    assert.deepEqual([listed.role, listed.active, listed.awaitingSetup], ['board-admin', true, true]);
+    // Resend while mail is still down says so, and changes nothing.
+    const retry = await call('POST', '/accounts/' + user.uid + '/invite', { cookie: owner.cookie });
+    assert.deepEqual([retry.status, retry.data], [502, { error: 'The invitation email could not be sent. Try Resend invitation again in a few minutes.' }]);
+    // Mail back: Resend delivers one invitation to that person, and still one account.
+    mailBehaviour = 'ok';
+    const resent = await call('POST', '/accounts/' + user.uid + '/invite', { cookie: owner.cookie });
+    assert.deepEqual([resent.status, resent.data], [200, { sent: true }]);
+    assert.deepEqual(sent.map(message => message.to[0]), [undelivered]);
+    assert.equal(await accounts(undelivered), 1);
+  } finally {
+    delete provider.mail;
+    mailBehaviour = 'ok';
+  }
 });

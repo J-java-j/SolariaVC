@@ -17,7 +17,7 @@
     "test:outage": "node --test outage.test.js",
     "test:hosted": "firebase emulators:exec --only auth,firestore --project demo-solaria-staff-test --config firebase.test.json \"node --test --test-concurrency=1 hosted-terminal.test.js owner-features.test.js\"",
     "test:owner-browser": "firebase emulators:exec --only firestore --project demo-solaria-staff --config firebase.test.json \"node --test owner-features-browser.test.js\"",
-    "test": "firebase emulators:exec --only auth --project demo-solaria-staff-test --config firebase.test.json \"node --test --test-concurrency=1 bootstrap.test.js integration.test.js invitation-delivery.test.js errors.test.js memory.test.js\""
+    "test": "firebase emulators:exec --only auth --project demo-solaria-staff-test --config firebase.test.json \"node --test --test-concurrency=1 bootstrap.test.js integration.test.js invitation-delivery.test.js errors.test.js memory.test.js identity.test.js\""
   },
   "dependencies": {
     "firebase-admin": "14.5.1",
