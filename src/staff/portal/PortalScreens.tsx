@@ -50,8 +50,12 @@ function ToolButton({ link, label }: { link: Shortcut; label?: string }) {
 
 function QuickLinks() {
   const checked = useContext(CheckedLinks);
-  return <section className="portal-quick" aria-labelledby="quick-heading">
-    <div className="portal-section-heading"><h2 id="quick-heading">Quick Links</h2></div>
+  // One row that opens all three groups together. A native disclosure: closed on every load, toggled by click, Enter
+  // or Space, and while closed its links are out of the tab order and hidden from screen readers.
+  return <details className="portal-quick">
+    <summary><h2 id="quick-heading">Quick Links</h2>
+      <svg className="portal-quick-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 6l4 4 4-4" /></svg>
+    </summary>
     <div className="portal-quick-grid">
       {secondaryTools.map((tool) => <div key={tool.name}>
         <h3>{tool.icon}{tool.name}</h3>
@@ -65,7 +69,7 @@ function QuickLinks() {
         })}</ul>
       </div>)}
     </div>
-  </section>;
+  </details>;
 }
 
 function NavIcon({ kind }: { kind: 'dashboard' | 'people' | 'board' | 'settings' }) {

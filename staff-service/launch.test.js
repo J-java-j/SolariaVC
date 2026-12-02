@@ -44,6 +44,8 @@ test('shortcut first requests, normal browser actions and copied destinations', 
     }
     await portal.goto(base + '/staff');
     await portal.getByRole('heading', { name: 'Solaria Terminal', level: 2 }).waitFor();
+    // Quick Links starts closed; open it so its links can be followed like every other shortcut.
+    await portal.locator('.portal-quick > summary').click();
     const cookie = (await context.cookies(base)).find(c => c.name === 'solaria_team_local');
     assert.ok(cookie?.httpOnly && cookie.sameSite === 'Lax');
     assert.equal(await portal.evaluate(() => sessionStorage.getItem('solaria.staff.local.idToken')), null);

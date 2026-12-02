@@ -442,3 +442,78 @@ test('"Back to main site" opens the public homepage in the same tab, and Back re
     }
   }
 });
+
+test('Quick Links is one row that opens and closes all three groups, by mouse or keyboard, for every role', { timeout: 150000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  // [label, launch id, opens a new tab, downloads]: the same for every role, in this order.
+  const expected = [
+    ['Johnson Jiang', 'johnson-card', true, false], ['Karl Li', 'karl-card', true, false],
+    ['Johnson’s contact', 'johnson-contact', false, true], ['Karl’s contact', 'karl-contact', false, true],
+    ['Webmail', 'webmail', true, false], ['Contact inbox', 'contact', false, false],
+    ['Website', 'website', true, false], ['Linktree', 'linktree', true, false],
+  ];
+  for (const [role, label] of [['staff', 'Staff'], ['board-admin', 'Board Admin'], ['owner', 'Owner']]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      await page.goto(entry);
+      await login(page, role + '@example.test');
+      await roleTag(page, label);
+      const details = page.locator('details.portal-quick');
+      const row = details.locator('> summary');
+      const isOpen = () => details.evaluate(el => el.open);
+      const quick = page.locator('.portal-quick-grid a');
+      for (const reload of [false, true]) {
+        if (reload) { await page.reload(); await roleTag(page, label); }
+        assert.equal(await page.getByRole('heading', { name: 'Quick Links' }).count(), 1, 'the title appears once');
+        assert.equal(await isOpen(), false, 'closed on load');
+        assert.equal(await page.getByRole('link', { name: /Webmail|Linktree|Johnson Jiang/ }).count(), 0, 'hidden from the accessibility tree');
+        assert.equal(await quick.first().isVisible(), false);
+        const box = await details.boundingBox();
+        assert.ok(box.height <= 60 && box.height >= 44, 'one compact row, a comfortable target: ' + box.height);
+      }
+      // Closed, Tab moves from the row straight past its links.
+      await row.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest('.portal-quick-grid'))), false);
+      // Mouse: open, check every link, close.
+      await row.click();
+      assert.equal(await isOpen(), true);
+      assert.notEqual(await page.locator('.portal-quick-chevron').evaluate(el => getComputedStyle(el).transform), 'none', 'chevron points up');
+      const links = await quick.all();
+      assert.equal(links.length, expected.length);
+      for (const [index, [name, id, newTab, download]] of expected.entries()) {
+        const link = links[index];
+        assert.ok(await link.isVisible());
+        assert.equal((await link.locator('span').first().innerText()).trim(), name);
+        assert.equal(await link.getAttribute('href'), '/staff/launch/' + id);
+        assert.equal(await link.getAttribute('target'), newTab ? '_blank' : null, name + ' tab behavior');
+        assert.equal(await link.getAttribute('download'), null, name);   // signed in, the server names the file
+        if (download) assert.match(await link.innerHTML(), /M8 2v9/, name + ' keeps its download arrow');
+      }
+      // A link inside behaves as before: Website opens in a new tab and leaves the portal where it is.
+      const opened = context.waitForEvent('page');
+      await page.getByRole('link', { name: /^Website/ }).click();
+      await (await opened).close();
+      assert.equal(await isOpen(), true);
+      await row.click();
+      assert.equal(await isOpen(), false);
+      assert.equal(await quick.first().isVisible(), false);
+      // Keyboard: Enter opens, Space closes.
+      await row.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await isOpen(), true);
+      await page.keyboard.press('Tab');
+      const first = await page.evaluate(() => document.activeElement?.closest('.portal-quick-grid') ? document.activeElement.textContent : '');
+      assert.ok(first.startsWith('Johnson Jiang'), 'open, Tab reaches the first link: ' + first);
+      await row.focus();
+      await page.keyboard.press('Space');
+      assert.equal(await isOpen(), false);
+      await signOut(page);
+      await button(page, 'Sign in').waitFor();
+      await context.close();
+    }
+  }
+});
