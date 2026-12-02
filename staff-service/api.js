@@ -4,6 +4,8 @@ import { codePurpose, invite, outbox } from './invitations.js';
 import { browserSession, destination } from './session.js';
 import { terminalHandoff } from './terminal-handoff.js';
 import { hostedTerminal, sessionDatabase, httpsOrigin } from './hosted-terminal.js';
+import { terminalAdmin, MODES } from './terminal-admin.js';
+import { joinDesk } from './join.js';
 
 import { HttpError } from './http-error.js';
 
@@ -15,6 +17,9 @@ const providerDiagnostics = new Map([
 
 const forbidden = () => new HttpError(403, 'Access denied.');
 const unauthorized = () => new HttpError(401, 'A valid Firebase ID token is required.');
+// The person asking, looked up: if their own account is gone they are signed out, which is not the "Account not
+// found" an edit of a missing account answers with.
+const asking = lookup => lookup.catch(err => { throw err.code === 'auth/user-not-found' ? unauthorized() : err; });
 const badInput = (message) => new HttpError(400, message);
 
 const pick = (account, keys) => Object.fromEntries(keys.map(key => [key, account[key]]));
@@ -62,6 +67,40 @@ async function readFields(req, creating, provider) {
     if (!fields || Object.keys(fields).length !== 1 || typeof fields.code !== 'string' || !/^[A-Za-z0-9_-]{16,2048}$/.test(fields.code)) throw badInput('Enter your code.');
     return fields;
   }
+  if (creating === 'join' || creating === 'join-check') {
+    // The public form: a name and an address with the link's own code, and nothing else. A code that is not text is
+    // simply not the link (the caller answers as for a wrong one).
+    const wanted = creating === 'join' ? ['token', 'displayName', 'email'] : ['token'];
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw badInput('Invalid request.');
+    if (creating === 'join-check') return { token: fields.token };
+    if (Object.keys(fields).some(key => !wanted.includes(key))) throw badInput('Invalid request.');
+    if (typeof fields.displayName !== 'string' || !fields.displayName.trim() || fields.displayName.trim().length > 120) {
+      throw badInput('Enter your name (up to 120 characters).');
+    }
+    const email = typeof fields.email === 'string' ? fields.email.trim().toLowerCase() : '';
+    if (!provider.accepts(email)) throw badInput('Enter your email address.');
+    return { token: fields.token, displayName: fields.displayName.trim(), email };
+  }
+  if (creating === 'join-link') {
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length !== 1 || !['new', 'off'].includes(fields.action)) {
+      throw badInput('Choose new or off.');
+    }
+    return { action: fields.action };
+  }
+  if (creating === 'join-answer') {
+    const keys = fields && typeof fields === 'object' && !Array.isArray(fields) ? Object.keys(fields) : [];
+    const approve = fields?.action === 'approve' && keys.every(key => ['action', 'role'].includes(key)) &&
+      (!('role' in fields) || ['staff', 'board-admin'].includes(fields.role));
+    const decline = fields?.action === 'decline' && keys.length === 1;
+    if (!approve && !decline) throw badInput('Choose approve (as staff or board-admin) or decline.');
+    return { action: fields.action, role: fields.role || 'staff' };
+  }
+  if (creating === 'mode') {
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length !== 1 || !MODES.includes(fields.mode)) {
+      throw badInput('Choose auto, fast, eco or paused.');
+    }
+    return { mode: fields.mode };
+  }
   const allowed = creating ? ['displayName', 'email', 'role'] : ['displayName', 'role', 'active'];
   if (!fields || typeof fields !== 'object' || Array.isArray(fields) || !Object.keys(fields).length ||
       Object.keys(fields).some(key => !allowed.includes(key))) throw badInput('Invalid account fields.');
@@ -89,6 +128,12 @@ export function staffServer(provider) {
   const db = provider.db ?? (provider.app && sessionDatabase(provider.app));
   const hosted = db && hostedTerminal(auth, db, httpsOrigin(process.env.TEAM_TERMINAL_ORIGIN));
   const terminal = hosted || (provider.base && process.env.TEAM_LOCAL_TERMINAL === '1' ? terminalHandoff() : null);
+  // The Owner dashboard's terminal panel: this server asks the terminal for the Owner, as their browser would.
+  const panel = hosted && terminalAdmin({ origin: httpsOrigin(process.env.TEAM_TERMINAL_ORIGIN), portalOrigin: provider.portalOrigin,
+    ticket: cookie => hosted.ticket('terminal-admin', cookie) });
+  // The sign-up link and the list of people waiting on the Owner (join.js). Where there is no session database (the
+  // emulator build) there is no link.
+  const joining = db && joinDesk(db, provider.portalOrigin);
   // This independently running service is the single portal writer. Serialize
   // authorization and mutation together, including competing role/status edits.
   let lastWrite = Promise.resolve();
@@ -107,8 +152,8 @@ export function staffServer(provider) {
       if (management && actor.role === 'staff') throw forbidden();
       return actor;
     }
-    const { uid } = token ? await auth.verifyIdToken(token, true) : await auth.verifySessionCookie(cookie, true);
-    const actor = profile(await auth.getUser(uid));
+    const { uid } = await asking(token ? auth.verifyIdToken(token, true) : auth.verifySessionCookie(cookie, true));
+    const actor = profile(await asking(auth.getUser(uid)));
     if (!actor.active || !roles.includes(actor.role) || (management && actor.role === 'staff')) throw forbidden();
     return actor;
   }
@@ -138,9 +183,11 @@ export function staffServer(provider) {
     const create = req.method === 'POST' && path === '/accounts';
     const target = req.method === 'PATCH' && /^\/accounts\/([A-Za-z0-9_-]+)$/.exec(path);
     const resend = req.method === 'POST' && /^\/accounts\/([A-Za-z0-9_-]+)\/invite$/.exec(path);
-    if (!create && !target && !resend) throw new HttpError(404, 'Unknown endpoint.');
+    // Delete: for an account that is already inactive, by whoever may deactivate it. It takes no body.
+    const remove = req.method === 'DELETE' && /^\/accounts\/([A-Za-z0-9_-]+)$/.exec(path);
+    if (!create && !target && !resend && !remove) throw new HttpError(404, 'Unknown endpoint.');
     await currentRole(req, true);
-    const fields = resend ? {} : await readFields(req, create, provider);
+    const fields = resend || remove ? {} : await readFields(req, create, provider);
     return serialize(async () => {
       const actor = await currentRole(req, true);
       if ('role' in fields && !canManage(actor.role, fields.role)) throw forbidden();
@@ -156,8 +203,19 @@ export function staffServer(provider) {
           throw error;
         }
       }
-      const user = await auth.getUser((resend || target)[1]);
+      const user = await auth.getUser((resend || target || remove)[1]);
       if (!canManage(actor.role, user.customClaims?.role)) throw forbidden();
+      if (remove) {
+        // Inactive first: every way in is shut before anything is erased, and no working account goes in one step.
+        if (!user.disabled) throw new HttpError(409, 'Deactivate the account before deleting it.');
+        // Their sessions and recovery record go first and the account last, so that if anything fails the account
+        // is still on the list, inactive, and the delete can be tried again. The emulator build keeps no sessions.
+        if (hosted) await hosted.end(user.uid);
+        if (db) await db.collection('teamRecoveryMail').doc(user.uid).delete();
+        await auth.deleteUser(user.uid);
+        console.info('Team account deleted; asked by role ' + actor.role);   // no name and no address: who it was is not for the log
+        return [200, { deleted: true }];
+      }
       if (resend) {
         if (user.disabled || !provider.accepts(user.email) || user.providerData.some(p => p.providerId === 'password')) {
           throw badInput('Invitations are for active accounts awaiting password setup.');
@@ -217,6 +275,24 @@ export function staffServer(provider) {
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ purpose }));
         return;
       }
+      if (joining && (path === '/join' || path === '/join/check')) {
+        // Open to anyone who has the link, from the portal's own page only. It makes no account: the Owner approves.
+        if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+        if (!session.sameOrigin(req)) throw forbidden();
+        const fields = await readFields(req, path === '/join' ? 'join' : 'join-check', provider);
+        if (!await joining.open(fields.token)) throw new HttpError(404, 'This sign-up link is not active. Ask for a new one.');
+        if (path === '/join/check') { res.writeHead(204).end(); return; }
+        // An address that has an account already gets the same answer as any other, and no place on the list.
+        const taken = await auth.getUserByEmail(fields.email).then(() => true, err => {
+          if (err.code !== 'auth/user-not-found') throw err;
+          return false;
+        });
+        if (!taken && await joining.ask(fields) === 'full') {
+          throw new HttpError(503, 'Sign-ups are paused for now. Tell the person who sent you the link.');
+        }
+        res.writeHead(202, { 'Content-Type': 'application/json' }).end('{}');
+        return;
+      }
       if (!hosted && terminal && path === '/internal/terminal/exchange' && req.method === 'POST') {
         // This loopback endpoint accepts only a one-time ticket from Terminal's backchannel.
         const grant = terminal.exchange(req.headers['x-terminal-ticket']);
@@ -228,17 +304,73 @@ export function staffServer(provider) {
       if (path === '/session' && req.method === 'POST') {
         const token = /^Bearer (\S+)$/.exec(req.headers.authorization || '')?.[1];
         if (!token) throw unauthorized();
-        const claims = await auth.verifyIdToken(token, true);
+        const claims = await asking(auth.verifyIdToken(token, true));
         if (Date.now() / 1000 - claims.auth_time > 300) throw unauthorized();
         await currentRole(req);
         if (hosted) await hosted.forget(session.read(req));
+        if (panel) panel.forget(session.read(req));
         res.setHeader('Set-Cookie', hosted ? session.header(await hosted.start(claims)) : await session.issue(token));
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); return;
       }
       if (path === '/session' && req.method === 'DELETE') {
         await terminal?.forget(session.read(req));
+        if (panel) panel.forget(session.read(req));
         res.setHeader('Set-Cookie', session.clear);
         res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{}'); return;
+      }
+      const figures = /^\/terminal-admin(\/mode)?$/.exec(path);
+      if (figures && panel && process.env.TEAM_TERMINAL_HANDOFF !== 'off') {
+        const change = Boolean(figures[1]);
+        if (req.method !== (change ? 'POST' : 'GET')) throw new HttpError(405, 'Method not allowed.');
+        // From the portal's own page and with its session cookie only: a ticket is bound to that session, and a
+        // request that brings a token instead skips the same-origin check above.
+        if (change && !session.sameOrigin(req)) throw forbidden();
+        const cookie = session.read(req);
+        if ((await currentRole(req, false, true, cookie, change)).role !== 'owner') throw forbidden();
+        const { mode } = change ? await readFields(req, 'mode', provider) : {};
+        body = change ? await panel.mode(cookie, mode) : await panel.state(cookie);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(body)); return;
+      }
+      const answer = /^\/join-requests\/([a-f0-9]{64})$/.exec(path);
+      if (joining && (path === '/join-link' || answer)) {
+        // The Owner's alone, with the portal's session cookie only; a change also needs the portal page's own header
+        // and origin (a request that brings a token instead skips the same-origin check above).
+        const change = req.method === 'POST';
+        if (answer ? !change : !change && req.method !== 'GET') throw new HttpError(405, 'Method not allowed.');
+        if (change && !session.sameOrigin(req)) throw forbidden();
+        const cookie = session.read(req);
+        const owner = await currentRole(req, false, true, cookie, change);
+        if (owner.role !== 'owner') throw forbidden();
+        if (!change) body = await joining.view();
+        else if (!answer) {
+          const { action } = await readFields(req, 'join-link', provider);
+          body = action === 'new' ? await joining.renew(owner.uid) : await joining.off();
+        } else {
+          const { action, role } = await readFields(req, 'join-answer', provider);
+          // one writer at a time, with the Owner checked again inside it, as every account change is
+          body = await serialize(async () => {
+            if ((await currentRole(req, false, true, cookie, true)).role !== 'owner') throw forbidden();
+            const asked = await joining.one(answer[1]);
+            if (!asked) throw new HttpError(404, 'That request is no longer waiting.');
+            if (action === 'decline') { await joining.drop(asked.id); return { waiting: (await joining.view()).waiting }; }
+            let account;
+            try {
+              // the same act as adding the person in Manage Staff: the account, then the emailed link to set a password
+              account = await provision(provider, { email: asked.email, displayName: asked.displayName }, role, true);
+            } catch (err) {
+              // added by hand meanwhile, or made here with its email still to send (Manage Staff can resend it):
+              // either way the person has an account now and no longer waits
+              if (err.code === 'auth/email-already-exists' || err.status === 502) await joining.drop(asked.id);
+              if (err.code === 'auth/email-already-exists') throw new HttpError(409, 'That address already has an account. The request was cleared.');
+              throw err;
+            }
+            await joining.drop(asked.id);
+            return { account, waiting: (await joining.view()).waiting };
+          });
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify(body)); return;
       }
       let actor;
       if (launch || guard || inbox) {

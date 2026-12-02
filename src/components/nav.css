@@ -1,0 +1,26 @@
+/* "Log in" in the main site's header, to the Team Portal (2026-11-29). Its own small file, loaded by the main site
+   alone, so the stylesheet the portal and Solaria Sign share is left byte for byte as it was.
+   Compact on a phone, so the bar holds the name, the button and the menu button on one line; left out under 360px,
+   where they don't fit (the open menu has it at every width). Two classes each, so the general button rules, which
+   are one class, don't undo these. */
+.site-header__bar .site-header__login {
+  min-height: 2.25rem;
+  padding-inline: 0.75rem;
+}
+
+@media (max-width: 359.98px) {
+  .site-header__bar .site-header__login {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .site-header__bar .site-header__login {
+    min-height: 2.375rem;
+    padding-inline: 1.0625rem;
+  }
+}
+
+.site-header__panel .site-header__panel-login {
+  margin-top: 0.75rem;
+}

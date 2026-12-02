@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './PortalScreens';
-import { createSampleAccounts, parsePreview, saveSampleAccount, toggleSampleStatus, type PreviewView } from './accounts';
+import { createSampleAccounts, deleteSampleAccount, parsePreview, saveSampleAccount, toggleSampleStatus, type PreviewView } from './accounts';
 
 const previewOptions: [PreviewView, string][] = [
   ['signin', 'Sign-in screen'], ['staff', 'Staff dashboard'],
@@ -45,6 +45,7 @@ export default function PortalPreview() {
         accounts={accounts}
         onSave={(input, id) => setAccounts(saveSampleAccount(accounts, view, input, id))}
         onStatus={account => setAccounts(toggleSampleStatus(accounts, view, account.id))}
+        onDelete={account => setAccounts(deleteSampleAccount(accounts, view, account.id))}
       />}
     </main> : <SignIn onPreview={() => navigate('staff')} />}
   </PortalFrame>;

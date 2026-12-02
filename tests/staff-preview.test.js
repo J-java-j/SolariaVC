@@ -41,6 +41,26 @@ test('Board Admin sample actions are restricted to staff; Owner can also manage 
   assert.throws(() => saveSampleAccount(seed, 'owner', { ...input, role: 'owner' }));
 });
 
+test('a sample account can be deleted once it is inactive, by whoever may deactivate it', async () => {
+  const { deleteSampleAccount } = await import('../src/staff/portal/accounts.ts');
+  const seed = createSampleAccounts();
+  // demo-4 is the inactive staff account; demo-1 is active
+  assert.throws(() => deleteSampleAccount(seed, 'board-admin', 'demo-1'), /Deactivate the sample account/);
+  const fewer = deleteSampleAccount(seed, 'board-admin', 'demo-4');
+  assert.equal(fewer.length, 6);
+  assert.equal(fewer.some((account) => account.id === 'demo-4'), false);
+  assert.equal(seed.length, 7, 'the list given is not changed');
+  // deactivated first, an active account can then go
+  assert.equal(deleteSampleAccount(toggleSampleStatus(seed, 'board-admin', 'demo-1'), 'board-admin', 'demo-1').length, 6);
+  // a Board Admin manages staff only; the Owner board admins too; nobody the Owner
+  const offBoard = toggleSampleStatus(seed, 'owner', 'demo-5');
+  assert.throws(() => deleteSampleAccount(offBoard, 'board-admin', 'demo-5'), /cannot manage/);
+  assert.equal(deleteSampleAccount(offBoard, 'owner', 'demo-5').length, 6);
+  assert.throws(() => deleteSampleAccount(seed, 'owner', 'demo-7'), /cannot manage/);
+  assert.throws(() => deleteSampleAccount(seed, 'staff', 'demo-4'), /cannot manage/);
+  assert.throws(() => deleteSampleAccount(seed, 'owner', 'no-such-account'), /cannot manage/);
+});
+
 test('sample validation catches duplicate usernames and invalid fields', () => {
   const seed = createSampleAccounts();
   assert.throws(() => saveSampleAccount(seed, 'owner', { name: 'Demo', username: 'AVERY.MORGAN', role: 'staff' }), /already used/);
@@ -72,7 +92,9 @@ test('dashboards retain original shortcut destinations and link behavior in ever
     assert.ok(html.indexOf('id="sign-heading"') < html.indexOf('id="quick-heading"'));
     for (const tool of tools) for (const link of tool.links) {
       const expected = link.href === '/sign/team' ? role === 'owner'
-        : link.href === 'https://terminal.solariavc.com/admin' ? role !== 'staff' : true;
+        // the terminal's admin page has been the Owner's alone since 2026-11-29, so only the Owner's dashboard links to it
+        // (as this card when the dashboard is drawn without the live figures, as here; else from the figures' panel)
+        : link.href === 'https://terminal.solariavc.com/admin' ? role === 'owner' : true;
       const anchor = html.match(new RegExp(`<a\\b[^>]*href="${link.href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>.*?</a>`, 's'))?.[0];
       assert.equal(Boolean(anchor), expected, `${role}: ${link.href}`);
       if (!anchor) continue;

@@ -3,7 +3,7 @@ import Button from '../../components/ui/Button';
 import { CodeEntryPage, forgetEmail, RequestCodePage } from './EmailCodePages';
 import { AccountManagement, Dashboard, PortalFrame, SignIn, type Page } from './PortalScreens';
 import type { Account, AccountInput, PreviewView, Role } from './accounts';
-import { ApiError, currentAccount, login, changePassword, request, roster } from './localApi';
+import { ApiError, currentAccount, joinAsk, joinDesk, joinOpen, login, changePassword, request, roster, terminalAdmin } from './localApi';
 import { authPath } from './authPath';
 import PasswordForm from './PasswordForm';
 import AccountSettings from './AccountSettings';
@@ -55,7 +55,52 @@ export default function ConnectedPortal() {
       </section></main>
     </PortalFrame>;
   }
+  const join = params.get('join');
+  if (join !== null) return <JoinPage token={join} />;
   return <WorkspacePortal />;
+}
+
+// The sign-up link's page (/staff?join=<code>): a name and an email, sent to wait on the Owner's list. It makes no
+// account and signs nobody in; the invitation email comes once the Owner approves.
+function JoinPage({ token }: { token: string }) {
+  const [status, setStatus] = useState<'checking' | 'ready' | 'sending' | 'sent' | 'closed'>('checking');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    // a link that can't be checked right now still shows the form: sending it will say if the link is dead
+    joinOpen(token).then(open => { if (live) setStatus(open ? 'ready' : 'closed'); }, () => { if (live) setStatus('ready'); });
+    return () => { live = false; };
+  }, [token]);
+  return <PortalFrame connected view="signin" page="dashboard" navigate={() => location.assign('/staff')}>
+    <main id="portal-main" className="container-x portal-main"><section className="portal-signin-panel">
+      <h1>Join the Solaria Team Portal</h1>
+      {status === 'checking' ? <p role="status">Checking your link…</p>
+        : status === 'closed' ? <p role="alert">This sign-up link is no longer active. Ask the person who sent it for a new one.</p>
+        : status === 'sent' ? <p role="status">Thanks. Your request is with the Owner. Once it is approved you’ll get an email with a link to set your password.</p>
+        : <form onSubmit={async event => {
+            event.preventDefault();
+            if (status === 'sending') return;
+            const data = new FormData(event.currentTarget);
+            setStatus('sending');
+            setError('');
+            try {
+              await joinAsk(token, String(data.get('name') || '').trim(), String(data.get('email') || '').trim());
+              setStatus('sent');
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 404) { setStatus('closed'); return; }
+              setStatus('ready');
+              setError(err instanceof ApiError && [400, 503].includes(err.status) ? err.message : 'Could not send your request. Please try again in a few minutes.');
+            }
+          }}>
+            <p>Enter your name and the email address you want to sign in with. The Owner approves each request.</p>
+            <label className="field-label">Your name<input className="field" name="name" required autoComplete="name" maxLength={120} /></label>
+            <label className="field-label">Email<input className="field" type="email" name="email" required autoComplete="email" maxLength={254} /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <Button type="submit" disabled={status === 'sending'}>{status === 'sending' ? 'Sending…' : 'Ask to join'}</Button>
+          </form>}
+      <a className="portal-text-action" href="/staff">Already have an account? Sign in</a>
+    </section></main>
+  </PortalFrame>;
 }
 
 function WorkspacePortal() {
@@ -192,6 +237,16 @@ function WorkspacePortal() {
     }
   }
 
+  // Delete: for an account that is already inactive (the server refuses any other). It sends no body.
+  async function remove(id: string) {
+    try {
+      await request('/accounts/' + encodeURIComponent(id), 'DELETE');
+    } finally {
+      // Reconcile even on refusal, as a change does: the account may have been reactivated or removed meanwhile.
+      await refresh();
+    }
+  }
+
   function save(input: AccountInput, id?: string) {
     const fields = { displayName: input.name, role: input.role };
     return mutate(id, id ? fields : { ...fields, email: input.username });
@@ -203,7 +258,7 @@ function WorkspacePortal() {
       : workspace ? <main id="portal-main" className="container-x portal-main" tabIndex={-1}>
         {message && <p className="portal-inline-notice" role="status">{message}</p>}
         {workspace.page === 'dashboard'
-          ? <Dashboard role={workspace.user.role} onManage={page => navigate(workspace.user.role, page)} />
+          ? <Dashboard role={workspace.user.role} onManage={page => navigate(workspace.user.role, page)} terminalAdmin={terminalAdmin} join={joinDesk} />
           : workspace.page === 'settings' ? <AccountSettings key={workspace.user.id} user={workspace.user} signOut={signOut} changePassword={async (current, next) => {
               try {
                 const token = await changePassword(workspace.user, current, next);
@@ -212,12 +267,13 @@ function WorkspacePortal() {
             }} />
           : <AccountManagement key={workspace.user.id + workspace.user.role + workspace.page} connected
               role={workspace.user.role} group={workspace.page === 'staff' ? 'staff' : 'board-admin'}
-              accounts={workspace.accounts} onSave={save}
+              accounts={workspace.accounts} onSave={save} join={joinDesk} onJoined={refresh}
               onResend={async id => {
                 try { await request('/accounts/' + encodeURIComponent(id) + '/invite', 'POST'); }
                 finally { await refresh(); }
               }}
-              onStatus={account => mutate(account.id, { active: account.status !== 'active' })} />}
+              onStatus={account => mutate(account.id, { active: account.status !== 'active' })}
+              onDelete={account => remove(account.id)} />}
       </main> : offline ? <main id="portal-main" className="container-x portal-main">
         <section className="portal-signin-panel"><h1>Workspace unavailable</h1><p role="alert">{message}</p>
         <div className="portal-dialog-actions"><Button variant="secondary" onClick={() => signOut()}>Sign out</Button>

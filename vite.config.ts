@@ -55,8 +55,9 @@ export default defineConfig(({ command, isPreview }) => ({
     proxy: {
       ...(command === 'serve' && !isPreview ? {
         '^/staff/(launch/|outbox(?:$|\\?))': 'http://127.0.0.1:8787',
-        // The same routes server/index.js forwards in production, including password recovery and code checks.
-        '^/staff/local-api/(recovery|code|session|me|accounts(?:/[A-Za-z0-9_-]+(?:/invite)?)?)$': {
+        // The same routes server/index.js forwards in production, including password recovery, code checks,
+        // the Owner's terminal panel and the sign-up link.
+        '^/staff/local-api/(recovery|code|session|me|terminal-admin(?:/mode)?|join(?:/check)?|join-link|join-requests/[a-f0-9]{64}|accounts(?:/[A-Za-z0-9_-]+(?:/invite)?)?)$': {
           target: 'http://127.0.0.1:8787',
           rewrite: (path: string) => path.slice('/staff/local-api'.length),
         },
