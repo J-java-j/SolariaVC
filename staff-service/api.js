@@ -213,7 +213,8 @@ export function staffServer(provider) {
         if (hosted) await hosted.end(user.uid);
         if (db) await db.collection('teamRecoveryMail').doc(user.uid).delete();
         await auth.deleteUser(user.uid);
-        console.info('Team account deleted; asked by role ' + actor.role);   // no name and no address: who it was is not for the log
+        // ids and roles only, like every other account change: no name and no address
+        audit('deleted', actor, { uid: user.uid }, { role: user.customClaims?.role, active: false });
         return [200, { deleted: true }];
       }
       if (resend) {
@@ -358,7 +359,9 @@ export function staffServer(provider) {
             try {
               // the same act as adding the person in Manage Staff: the account, then the emailed link to set a password
               account = await provision(provider, { email: asked.email, displayName: asked.displayName }, role, true);
+              audit('created', owner, account, null, { role, active: true }, 'approved sign-up request');
             } catch (err) {
+              if (err instanceof HttpError && err.account) audit('created', owner, err.account, null, { role, active: true }, 'approved sign-up request; invitation not delivered');
               // added by hand meanwhile, or made here with its email still to send (Manage Staff can resend it):
               // either way the person has an account now and no longer waits
               if (err.code === 'auth/email-already-exists' || err.status === 502) await joining.drop(asked.id);
