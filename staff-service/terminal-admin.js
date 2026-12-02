@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { HttpError } from './http-error.js';
 
 // The terminal's admin figures for the portal's Owner dashboard: who is on it, the day's data use, the refresh mode.
 // This server asks the terminal for the Owner the way the Owner's browser would. It mints a one-time ticket bound to
@@ -11,7 +12,8 @@ const WAIT_MS = 9_000;        // each request; the terminal itself waits up to 4
 const KEEP_MAX = 50;          // handles kept, one a portal session; the Owner has a handful at most
 const COOKIE = /^(?:__Host-)?solaria_terminal_portal=[A-Za-z0-9_-]{43}$/;
 
-const problem = (status, message) => Object.assign(new Error(message), { status });
+// An HttpError, so the portal's API answers with this status and message (it shows only its own errors' text).
+const problem = (status, message) => new HttpError(status, message);
 const quiet = () => problem(503, "The terminal isn't answering. Try again in a minute.");
 const elsewhere = () => problem(503, "The terminal didn't take the portal's sign-in for its admin figures. Open its admin page instead.");
 const digest = session => createHash('sha256').update(session).digest('hex');

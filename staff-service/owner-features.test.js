@@ -27,6 +27,9 @@ const local = globalThis.fetch;
 const terminalSessions = new Map();
 const terminalCalls = [];
 let terminalMode = 'auto';
+// How the stand-in answers: 'normal', 'down' (no answer at all), 'password' (it takes the hand-off but then asks
+// for its own admin password, as when the verifier names nobody) or 'refuse' (403 on its admin figures).
+let terminalBehaviour = 'normal';
 let server, base;
 const people = {};
 const id = email => createHash('sha256').update(email).digest('hex');
@@ -36,6 +39,10 @@ const address = name => `of-${name}-${unique}@example.test`;
 // The stand-in terminal. Everything else goes out as usual (the emulators are on 127.0.0.1).
 async function terminal(url, init = {}) {
   terminalCalls.push((init.method || 'GET') + ' ' + url.pathname);
+  if (terminalBehaviour === 'down') throw new TypeError('fetch failed');
+  if (url.pathname.startsWith('/api/admin/') && terminalBehaviour !== 'normal') {
+    return new Response('', { status: terminalBehaviour === 'password' ? 401 : 403 });
+  }
   if (url.pathname === '/team/session' && init.method === 'POST') {
     assert.equal(init.headers.Origin, provider.portalOrigin);
     const ticket = new URLSearchParams(init.body).get('ticket');
@@ -234,4 +241,27 @@ test('the terminal panel is the Owner\'s alone; Board Admins can still be sent t
     assert.equal(launched.status, 200);
     assert.match(launched.data, new RegExp('action="' + TERMINAL + '/team/session"'));
   }
+});
+
+test('a terminal that is down, asks for its own password or refuses gets its own answer on the panel, not "Team Login is unavailable"', async () => {
+  const { owner } = people;
+  const logged = [];
+  const error = console.error;
+  console.error = (...args) => { logged.push(args.join(' ')); };
+  try {
+    for (const [behaviour, status, message] of [
+      ['down', 503, "The terminal isn't answering. Try again in a minute."],
+      ['password', 503, "The terminal didn't take the portal's sign-in for its admin figures. Open its admin page instead."],
+      ['refuse', 403, 'Access denied.'],
+    ]) {
+      terminalBehaviour = behaviour;
+      const answer = await call('GET', '/terminal-admin', { cookie: owner.cookie });
+      assert.deepEqual([behaviour, answer.status, answer.data], [behaviour, status, { error: message }]);
+    }
+  } finally {
+    terminalBehaviour = 'normal';
+    console.error = error;
+  }
+  assert.deepEqual(logged.filter(line => /STAFF_PROVIDER_FAILURE/.test(line)), [], 'a terminal answer is not a Team Login failure');
+  assert.equal((await call('GET', '/terminal-admin', { cookie: owner.cookie })).status, 200, 'and it recovers');
 });
