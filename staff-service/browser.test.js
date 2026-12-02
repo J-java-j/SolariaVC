@@ -345,3 +345,55 @@ test('Settings shows the signed-in identity and role, and the inline editor work
     await page.close();
   }
 });
+
+test('the signed-in brand opens the person\'s own dashboard in the same tab, by click or Enter', { timeout: 120000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const profileUrl = 'http://127.0.0.1:5173/staff/local-api/me';
+  for (const [role, label] of [['staff', 'Staff'], ['board-admin', 'Board Admin'], ['owner', 'Owner']]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      await page.goto(entry);
+      // Signed out, the brand is still the way to the public site, and is not the dashboard link.
+      const signedOutBrand = page.locator('.portal-brand');
+      assert.equal(await signedOutBrand.getAttribute('href'), '/');
+      assert.equal(await page.getByRole('link', { name: 'Team Portal dashboard' }).count(), 0);
+      await login(page, role + '@example.test');
+      await roleTag(page, label);
+      const starts = role === 'staff' ? ['settings'] : ['settings', 'staff'];
+      for (const [index, section] of starts.entries()) {
+        await page.goto(entry + '&section=' + section);
+        await heading(page, section === 'settings' ? 'Settings' : 'Manage Staff').first().waitFor();
+        const tabs = context.pages().length;
+        const brand = page.getByRole('link', { name: 'Team Portal dashboard', exact: true });
+        assert.equal(await brand.count(), 1, 'one brand link, for the sidebar and the phone header alike');
+        assert.ok(await brand.isVisible());
+        assert.equal(await brand.getAttribute('href'), '/staff');
+        assert.equal(await brand.getAttribute('target'), null);
+        if (index === 0) await brand.click();
+        else { await brand.focus(); await page.keyboard.press('Enter'); }
+        await roleTag(page, label);
+        assert.equal(new URL(page.url()).searchParams.has('section'), false);
+        assert.equal(context.pages().length, tabs, 'no new tab');
+        assert.equal((await page.request.get(profileUrl)).status(), 200, 'still signed in');
+        await page.locator('.portal-user-trigger').waitFor();
+      }
+      // Already on the dashboard, it stays there.
+      const before = page.url();
+      await page.getByRole('link', { name: 'Team Portal dashboard', exact: true }).click();
+      await roleTag(page, label);
+      assert.equal(page.url(), before);
+      assert.equal(context.pages().length, 1);
+      // The separate site link and the tool shortcuts keep opening new tabs.
+      const site = page.getByRole('link', { name: /Back to the site/ });
+      assert.equal(await site.getAttribute('href'), '/staff/launch/website');
+      assert.equal(await site.getAttribute('target'), '_blank');
+      assert.equal(await page.getByRole('link', { name: /Open Terminal/ }).first().getAttribute('target'), '_blank');
+      await signOut(page);
+      await button(page, 'Sign in').waitFor();
+      await context.close();
+    }
+  }
+});

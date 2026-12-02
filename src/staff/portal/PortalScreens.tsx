@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Mark } from '../../components/primitives';
 import Button from '../../components/ui/Button';
 import { tools } from '../Staff';
@@ -594,13 +594,23 @@ export function PortalFrame({ view, page, name, navigate, children, previewContr
   const initials = displayName.split(/\s+/).slice(0, 2).map(part => part[0]).join('');
   const signedInPreview = view !== 'signin';
   const checked = connected && signedInPreview;
+  const brand = <><Mark size={34} /><span>Solaria Capital<small>Team portal</small></span></>;
+  // Signed in, the brand leads home: this person's dashboard, in this tab, by the portal's own navigation (which
+  // checks the session as every page change does). A modified click still lets the browser open a new tab.
+  const toDashboard = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(view);
+  };
   return <CheckedLinks.Provider value={checked}><div className="portal theme-light">
     <a className="portal-skip" href="#portal-main">Skip to content</a>
     {updated && <p className="portal-update" role="status">The portal was updated. <button type="button" onClick={() => location.reload()}>Reload</button> to get the new version.</p>}
     {previewControls && <div className="portal-preview-bar"><span>Sample accounts</span>{previewControls}</div>}
     <div className={signedInPreview ? 'portal-layout' : 'portal-auth-layout'}>
       <header className="portal-header">
-        <a {...shortcut('/', checked)} className="portal-brand"><Mark size={34} /><span>Solaria Capital<small>Team portal</small></span></a>
+        {signedInPreview
+          ? <a href={connected ? '/staff' : '/staff?preview=' + view} className="portal-brand" aria-label="Team Portal dashboard" onClick={toDashboard}>{brand}</a>
+          : <a {...shortcut('/', checked)} className="portal-brand">{brand}</a>}
         {signedInPreview && <nav className="portal-nav" aria-label="Solaria Team Portal">
           <button aria-current={page === 'dashboard' ? 'page' : undefined} onClick={() => navigate(view)}><NavIcon kind="dashboard" />Dashboard</button>
           {view !== 'staff' && <button aria-current={page === 'staff' ? 'page' : undefined} onClick={() => navigate(view, 'staff')}><NavIcon kind="people" />Manage Staff</button>}

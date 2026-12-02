@@ -13,7 +13,7 @@ On the local [Team Portal](http://127.0.0.1:5173/staff), each authenticated outb
 | Johnson’s contact / Karl’s contact | `johnson-contact` / `karl-contact` | `/card/johnson-jiang.vcf` / `/card/karl-li.vcf` | Public contact downloads, also used by the public cards |
 | Webmail | `webmail` | `https://app.titan.email` | Titan authenticates mailbox access |
 | Contact inbox / footer contact | `contact` | `mailto:contact@solariavc.com` | Opens the configured mail handler |
-| Website / header brand / Back to the site | `website` | `/` | Public homepage |
+| Website / Back to the site | `website` | `/` | Public homepage. The signed-in brand (logo and wordmark) is not a shortcut: it opens the person's own dashboard in the same tab. |
 | Linktree | `linktree` | `https://linktr.ee/solariaventure` | Public community links |
 | Open local outbox | `outbox` | `/staff/outbox` | Local only. Board Admins see Staff invitations; Owners also see Board Admin invitations. |
 
