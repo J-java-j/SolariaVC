@@ -386,11 +386,56 @@ test('the signed-in brand opens the person\'s own dashboard in the same tab, by 
       await roleTag(page, label);
       assert.equal(page.url(), before);
       assert.equal(context.pages().length, 1);
-      // The separate site link and the tool shortcuts keep opening new tabs.
-      const site = page.getByRole('link', { name: /Back to the site/ });
-      assert.equal(await site.getAttribute('href'), '/staff/launch/website');
-      assert.equal(await site.getAttribute('target'), '_blank');
+      // The tool shortcuts keep opening new tabs.
       assert.equal(await page.getByRole('link', { name: /Open Terminal/ }).first().getAttribute('target'), '_blank');
+      assert.equal(await page.getByRole('link', { name: /Documents/ }).first().getAttribute('target'), '_blank');
+      await signOut(page);
+      await button(page, 'Sign in').waitFor();
+      await context.close();
+    }
+  }
+});
+
+test('"Back to main site" opens the public homepage in the same tab, and Back returns to the signed-in portal', { timeout: 150000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const profileUrl = 'http://127.0.0.1:5173/staff/local-api/me';
+  for (const [role, label] of [['staff', 'Staff'], ['board-admin', 'Board Admin'], ['owner', 'Owner']]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      page.setDefaultTimeout(8000);
+      await page.goto(entry);
+      await login(page, role + '@example.test');
+      await roleTag(page, label);
+      const rounds = role === 'staff' ? [['settings', 'click'], ['settings', 'Enter']] : [['settings', 'click'], ['staff', 'Enter']];
+      for (const [section, how] of rounds) {
+        await page.goto(entry + '&section=' + section);
+        await heading(page, section === 'settings' ? 'Settings' : 'Manage Staff').first().waitFor();
+        const portalUrl = page.url();
+        const link = page.getByRole('link', { name: 'Back to main site', exact: true });
+        assert.equal(await link.count(), 1, 'one link, for the sidebar and the phone header alike');
+        assert.equal(await page.getByRole('link', { name: /Back to the site/ }).count(), 0);
+        assert.equal(await link.getAttribute('href'), '/');
+        assert.equal(await link.getAttribute('target'), null);
+        const box = await link.boundingBox();
+        assert.ok(box && box.height >= 40 && box.x >= 0 && box.x + box.width <= viewport.width, 'a comfortable target, on screen');
+        const tabs = context.pages().length;
+        if (how === 'click') await link.click();
+        else { await link.focus(); await page.keyboard.press('Enter'); }
+        await page.waitForURL(url => new URL(url).pathname === '/', { waitUntil: 'domcontentloaded' });
+        await page.locator('.site-header__brand').waitFor();
+        assert.equal(context.pages().length, tabs, 'no new tab');
+        await page.goBack({ waitUntil: 'domcontentloaded' });
+        assert.equal(page.url(), portalUrl);
+        await heading(page, section === 'settings' ? 'Settings' : 'Manage Staff').first().waitFor();
+        assert.equal(await button(page, 'Sign in').count(), 0, 'still signed in');
+        assert.equal((await page.request.get(profileUrl)).status(), 200);
+      }
+      // The logo still leads to the dashboard.
+      await page.getByRole('link', { name: 'Team Portal dashboard', exact: true }).click();
+      await roleTag(page, label);
+      assert.equal(context.pages().length, 1);
       await signOut(page);
       await button(page, 'Sign in').waitFor();
       await context.close();

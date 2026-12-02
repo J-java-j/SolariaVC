@@ -617,7 +617,11 @@ export function PortalFrame({ view, page, name, navigate, children, previewContr
           {view === 'owner' && <button aria-current={page === 'board-admins' ? 'page' : undefined} onClick={() => navigate(view, 'board-admins')}><NavIcon kind="board" />Board Admins</button>}
         </nav>}
         <div className="portal-header-end">
-          <a {...shortcut('/', checked)} className="portal-site-link">Back to the site<Arrow external /></a>
+          {/* Signed in, a plain link to the public homepage in this tab: not a tool shortcut, so no launcher and no new
+              tab. The session cookie stays, and Back returns to the portal. */}
+          {signedInPreview
+            ? <a href="/" className="portal-site-link portal-main-site">Back to main site<Arrow /></a>
+            : <a {...shortcut('/', checked)} className="portal-site-link">Back to the site<Arrow external /></a>}
           {signedInPreview && <div className="portal-user" ref={userMenuRef}>
             <button className="portal-user-trigger" aria-label={'Account menu for ' + displayName} aria-expanded={userMenu} aria-controls="portal-user-panel" onClick={() => setUserMenu(!userMenu)}>
               <span className="portal-avatar">{initials}</span><span className="portal-user-name">{displayName}<small>{roleLabels[view]}</small></span><span aria-hidden>⌄</span>

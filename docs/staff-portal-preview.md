@@ -59,8 +59,8 @@ retain their `download` attribute. Preview roles do not grant access in any tool
 | Contact inbox | `mailto:contact@solariavc.com` | Quick Links → Email |
 | Website | `/` | Quick Links → Public pages |
 | Linktree | `https://linktr.ee/solariaventure` | Quick Links → Public pages |
-| Solaria Capital | `/` | Header brand |
-| Back to the site | `/` | Header |
+| Solaria Capital | `/` signed out; the role's dashboard signed in (same tab) | Header brand |
+| Back to main site (signed in) / Back to the site (signed out) | `/` | Header, same tab |
 | contact@solariavc.com | `mailto:contact@solariavc.com` | Footer help text |
 
 Vite forwards `/card` requests to the local Node server. The original `/card` and

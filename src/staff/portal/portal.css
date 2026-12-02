@@ -284,3 +284,18 @@
   .portal-join-answer { width:100%; }
   .portal-join-answer select, .portal-join-answer .btn { min-height:44px; }
 }
+
+/* "Back to main site" in the signed-in header: a quiet text link to the public homepage, below the page links in the
+   sidebar and beside the account button on a phone. */
+.portal .portal-main-site { justify-content:flex-start; gap:6px; min-height:44px; padding:10px 12px; border-radius:8px; color:#c9d6cd; font-size:13px; font-weight:500; line-height:1.2; letter-spacing:0; text-decoration:none; transition:background-color .15s ease, color .15s ease; }
+.portal .portal-main-site svg { width:14px; height:14px; flex:none; transition:transform .15s ease; }
+.portal .portal-main-site:hover { background:#ffffff12; color:#f4f4e9; }
+.portal .portal-main-site:hover svg { transform:translateX(2px); }
+.portal .portal-main-site:focus-visible { outline:2px solid #b9d4c3; outline-offset:2px; color:#f4f4e9; }
+@media (prefers-reduced-motion:reduce) {
+  .portal .portal-main-site,.portal .portal-main-site svg { transition:none; }
+  .portal .portal-main-site:hover svg { transform:none; }
+}
+@media (max-width:760px) {
+  .portal .portal-main-site { padding:8px 10px; font-size:12px; white-space:nowrap; }
+}
