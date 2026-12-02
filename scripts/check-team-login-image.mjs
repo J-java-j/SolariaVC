@@ -35,7 +35,7 @@ const check = (name, ok, detail = '') => results.push({ name, ok: Boolean(ok), d
 async function get(path, headers = {}) {
   try {
     const r = await fetch(base + path, { headers, redirect: 'manual', signal: AbortSignal.timeout(30000) });
-    return { status: r.status, type: r.headers.get('content-type') || '', location: r.headers.get('location'), body: await r.text() };
+    return { status: r.status, type: r.headers.get('content-type') || '', location: r.headers.get('location'), build: r.headers.get('x-portal-build'), body: await r.text() };
   } catch (e) {
     return { status: 0, type: '', location: null, body: 'no answer (' + (e.cause?.code || e.name) + ')' };
   }
@@ -61,6 +61,17 @@ let error;
 try { error = JSON.parse(me.body).error; } catch {}
 check('signed-out GET /staff/local-api/me answers 401 JSON', me.status === 401 && me.type.startsWith('application/json') && error,
   'status ' + me.status + ', ' + me.type);
+check('API answers name this image\\'s portal page, for the update notice', me.build === entry, String(me.build));
+// The Owner's sign-up link and terminal panel (2026-11-29): the website passes them to the staff API, which needs
+// join.js and terminal-admin.js in the image to load at all.
+for (const path of ['/staff/local-api/join-link', '/staff/local-api/terminal-admin']) {
+  const answer = await get(path);
+  let refusal;
+  try { refusal = JSON.parse(answer.body).error; } catch {}
+  check('signed-out GET ' + path + ' reaches the staff API (401 JSON)', answer.status === 401 && refusal, 'status ' + answer.status);
+}
+check('the verifier\\'s identity module is in the image',
+  await import('file:///app/staff-service/identity.js').then(m => typeof m.identityHeaders === 'function', () => false));
 for (const id of ['terminal', 'terminal-admin']) {
   const launch = await get('/staff/launch/' + id);
   check('signed-out /staff/launch/' + id + ' goes to Team Login', launch.status === 303 && launch.location === '/staff?launch=' + id,

@@ -66,6 +66,17 @@ test('a Firestore outage fails closed without terminating the website or leaking
   const codeCheck = await fetch(base + '/staff/local-api/code', { method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: 'https://other.example.test' }, body: '{}' });
   assert.deepEqual([codeCheck.status, await codeCheck.json()], [403, { error: 'Access denied.' }]);
+  // So do the sign-up link's and the Owner panel's routes (live since 2026-11-29); an unknown one is the website's 404.
+  for (const path of ['/join', '/join/check', '/join-link', '/join-requests/' + 'a'.repeat(64), '/terminal-admin/mode']) {
+    const refused = await fetch(base + '/staff/local-api' + path, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://other.example.test' }, body: '{}' });
+    assert.deepEqual([path, refused.status, await refused.json()], [path, 403, { error: 'Access denied.' }]);
+  }
+  assert.equal((await fetch(base + '/staff/local-api/join-requests/not-an-id', { method: 'POST' })).status, 404);
+  // Every API answer names the portal page this build serves, so an open tab from an older build can offer a reload.
+  const built = /\/assets\/(staff-[A-Za-z0-9_-]+\.js)/.exec(await (await fetch(base + '/staff')).text())?.[1];
+  assert.ok(built);
+  assert.equal(healthy.headers.get('x-portal-build'), built);
   assert.doesNotMatch(log(), /fictional-private-dependency-detail|x{43}/);
 });
 

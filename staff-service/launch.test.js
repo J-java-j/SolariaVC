@@ -43,7 +43,7 @@ test('shortcut first requests, normal browser actions and copied destinations', 
       await portal.getByRole('heading', { name: 'Access denied' }).waitFor();
     }
     await portal.goto(base + '/staff');
-    await portal.getByRole('heading', { name: 'Solaria Terminal' }).waitFor();
+    await portal.getByRole('heading', { name: 'Solaria Terminal', level: 2 }).waitFor();
     const cookie = (await context.cookies(base)).find(c => c.name === 'solaria_team_local');
     assert.ok(cookie?.httpOnly && cookie.sameSite === 'Lax');
     assert.equal(await portal.evaluate(() => sessionStorage.getItem('solaria.staff.local.idToken')), null);
@@ -54,6 +54,15 @@ test('shortcut first requests, normal browser actions and copied destinations', 
         assert.equal(await links.count(), 0);
         const denied = await context.request.get(base + launch(id));
         assert.equal(denied.status(), 403);
+        continue;
+      }
+      // Since 2026-11-29 the dashboard links to Terminal Admin for the Owner alone (live-site-2026-12-01, 35d15a2).
+      // The launch rule in destinations.json still lets Board Admins through: hidden is not refused.
+      if (id === 'terminal-admin' && role !== 'owner') {
+        assert.equal(await links.count(), 0, role + ' has no Terminal Admin link');
+        const allowed = await context.request.get(base + launch(id), { maxRedirects: 0 });
+        assert.equal(allowed.status(), 303);
+        assert.equal(allowed.headers().location, dest.href);
         continue;
       }
       const link = links.first();
@@ -87,7 +96,7 @@ test('shortcut first requests, normal browser actions and copied destinations', 
     }
     const peer = await context.newPage();
     await peer.goto(base + '/staff');
-    await peer.getByRole('heading', { name: 'Solaria Terminal' }).waitFor();
+    await peer.getByRole('heading', { name: 'Solaria Terminal', level: 2 }).waitFor();
     await portal.locator('.portal-user-trigger').click();
     await portal.getByRole('button', { name: 'Sign out' }).click();
     await portal.getByLabel('Email', { exact: true }).waitFor();
