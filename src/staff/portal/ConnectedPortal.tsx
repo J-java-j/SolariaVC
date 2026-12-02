@@ -177,7 +177,9 @@ function WorkspacePortal() {
       } else {
         setWorkspace(null);
         setOffline(true);
-        setMessage('Could not load your workspace. Check your connection and try again.');
+        // When the server answered, it says what is wrong ("Team Login is unavailable right now…"); only a request
+        // that never reached it is about the member's own connection.
+        setMessage(error instanceof ApiError ? error.message : 'Could not load your workspace. Check your connection and try again.');
       }
     } finally {
       if (revision === version.current) setChecking(false);

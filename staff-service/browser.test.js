@@ -528,3 +528,28 @@ test('Quick Links is one row that opens and closes all three groups, by mouse or
     }
   }
 });
+
+test('a signed-in member is told whether Team Login is down or their own connection is', { timeout: 60000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8000);
+  await page.goto(entry);
+  await login(page, 'staff@example.test');
+  await roleTag(page, 'Staff');
+  // The staff API answers, but its provider is down: say so, not "check your connection".
+  await page.route('**/staff/local-api/me', route => route.fulfill({ status: 503, json: { error: 'Team Login is unavailable right now. Try again in a few minutes.' } }));
+  await page.reload();
+  await heading(page, 'Workspace unavailable').waitFor();
+  await page.getByRole('alert').filter({ hasText: 'Team Login is unavailable right now. Try again in a few minutes.' }).waitFor();
+  // The request never reaches the site: that is about the member's connection.
+  await page.unroute('**/staff/local-api/me');
+  await page.route('**/staff/local-api/me', route => route.abort('internetdisconnected'));
+  await button(page, 'Try again').click();
+  await page.getByRole('alert').filter({ hasText: 'Could not load your workspace. Check your connection and try again.' }).waitFor();
+  // Back again, the same session continues.
+  await page.unroute('**/staff/local-api/me');
+  await button(page, 'Try again').click();
+  await roleTag(page, 'Staff');
+  await signOut(page);
+});
